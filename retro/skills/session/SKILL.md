@@ -9,7 +9,8 @@ description: |
   Also answers "how did plugin X behave (in other projects)?" from plugin-recorder's
   metadata, and a light "what should go in CLAUDE.md/memory from this session" pass.
   Do NOT use to review the code that was written (use /code-review:*), to summarize git history,
-  or to read another project's transcripts without being pointed at it explicitly.
+  to find requests the user keeps typing across projects (/retro:repeated-asks), or to read
+  another project's transcripts without being pointed at it explicitly.
 argument-hint: "[--last N] [--session <id>] [--project <dir>] [--plugin <name>] [--light]"
 keywords:
   - retrospective
@@ -50,6 +51,8 @@ project's logs unless the user names it.
 **The one exception is plugin mode** (below): it reads plugin-recorder's files from every
 project, which hold names, counts, durations and statuses only — no prompts, no tool
 inputs, no paths beyond a project's basename. It never opens another project's transcript.
+Requests the user keeps typing across projects are `/retro:repeated-asks`, which reads
+prompt text from every config dir and runs only when the user asks for that.
 
 ## Pick the mode
 
@@ -58,6 +61,7 @@ inputs, no paths beyond a project's basename. It never opens another project's t
 | "how did that session go", "analyze the last N sessions" | **Full** — Phases 1–4 |
 | "how did `<plugin>` behave", "why was `/x:y` slow over there", or pastes a session ID from another project | **Plugin** — below, then Phases 2–4 on its output |
 | "what should go in CLAUDE.md / memory from this session", `--light` | **Light** — below; no log analysis |
+| "what do I keep asking for", "I always type the same thing", across projects | Hand off to `/retro:repeated-asks` |
 
 ## Plugin mode
 

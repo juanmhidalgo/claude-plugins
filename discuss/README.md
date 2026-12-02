@@ -75,6 +75,17 @@ Interviews you until every decision is settled. Questions come in rounds: each r
 
 ---
 
+### `/discuss:decide [where the questions are]`
+
+Settles decisions that are already pending (open questions in `DECISIONS.md` or a spec, issues waiting on you, review findings, or the ones raised in the conversation), **one per turn**. Facts and already-settled questions it answers itself, citing the source, so only real decisions reach you. Each question comes as `<ID> (n de M)`, with options, the recommended one first, and why it beats the runner-up. Every answer is recorded where its question lives. Use `grill` when the decisions still have to be discovered; use `decide` when the list already exists.
+
+**Example:**
+```
+/discuss:decide Q46 Q48 Q49 Q50 in docs/DECISIONS.md
+```
+
+---
+
 ### `/discuss:wait-what [the part that lost you]`
 
 Your last message did not land. The agent re-explains it in the conversation's language: context first, short sentences, jargon defined or replaced, a table or diagram only when shorter than the prose, and shorter than the original. User-invoked only; the model never decides on its own that you are lost.
@@ -140,6 +151,7 @@ If both apply, `descriptive` runs first — a wrong base state invalidates the d
 /discuss:challenge                  → Stress-test decision
     ↓
 /discuss:grill                      → Settle every open decision
+                                      (/discuss:decide when the questions already exist)
     ↓
 /feature-dev:spec                   → Formalize as structured spec
     ↓

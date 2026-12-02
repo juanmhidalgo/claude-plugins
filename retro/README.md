@@ -9,6 +9,16 @@ denied, what a hook blocked, and where the wall clock went. A retrospective does
 ask you how the session felt — it needs to read those numbers and turn them into a config
 change. This plugin does the second part: every finding it reports names the file that fixes it.
 
+## Installation
+
+```bash
+# Add marketplace (if not already added)
+/plugin marketplace add juanmhidalgo/claude-plugins
+
+# Install plugin
+/plugin install retro@juanmhidalgo-plugins
+```
+
 ## Commands
 
 ### `/retro:session`
@@ -27,7 +37,19 @@ file, and the exact change. Then asks which to apply.
 /retro:session --light                                 # CLAUDE.md / memory ideas from this session only
 ```
 
-With no `--last` or `--session`, it digests the `default_sessions` most recent sessions
+### `/retro:repeated-asks`
+
+```
+/retro:repeated-asks                                        # what do I keep typing by hand?
+/retro:repeated-asks I keep asking you to go one question at a time
+```
+
+Finds requests you type by hand across sessions and projects, in every Claude config dir
+(`~/.claude`, `~/.claude-work`…). For each: how often, your own words, which skill already
+overlaps it (and whether it was ever invoked), and where the fix belongs. It reads prompt
+text from every project, so it runs only when you ask for it.
+
+With no `--last` or `--session`, `/retro:session` digests the `default_sessions` most recent sessions
 (default 1; change it with `/plugin configure retro`).
 
 ## The digest script
@@ -40,6 +62,8 @@ retro/scripts/session-digest.sh --prompts               # digest + the human tur
 retro/scripts/session-digest.sh --last 3                # digest three sessions + a rollup
 retro/scripts/session-digest.sh --project ../other-repo # a different project
 retro/scripts/plugin-runs.sh feature-dev --days 14      # one plugin, every project (see Scope)
+retro/scripts/repeated_asks.py --days 30                 # phrases typed in 4+ sessions, 2+ projects
+retro/scripts/repeated_asks.py --grep 'una a una|one at a time'   # every prompt matching a pattern
 ```
 
 It prints:
@@ -65,6 +89,11 @@ digest never reads outside the project directory you point it at.
 Plugin mode is the one explicit exception, and it reads metadata only: plugin-recorder stores
 names, counts, durations and statuses, with each project reduced to its directory's basename —
 no prompt text, no tool inputs beyond `subagent_type`, no paths. It never opens a transcript.
+
+`/retro:repeated-asks` is the second exception, and the only one that reads prompt text from
+other projects: the human prompts in every config dir's transcripts (SDK-sent prompts,
+summaries, notifications and pasted blocks dropped). It runs only when you ask, and its
+output stays in the session.
 
 ### Plugin mode (`plugin-runs.sh`, or `session-digest.sh --plugin <name>`)
 
@@ -167,7 +196,7 @@ everywhere else, run the script.
 
 ## Needs
 
-- `bash` and `jq`; `git` and `awk` for memory-check. A predicate timeout uses `timeout`
+- `bash` and `jq`; `git` and `awk` for memory-check; `python3` for repeated-asks. A predicate timeout uses `timeout`
   (GNU coreutils), `gtimeout` (Homebrew coreutils) or, failing both, `perl`.
 - For plugin mode: the `plugin-recorder` plugin, installed and recording (a mod; Claude Code
   2.1.287+).

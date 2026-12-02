@@ -62,6 +62,7 @@ Critical feature discussion, idea refinement, and adversarial review of technica
 - `/discuss:tradeoffs [A vs B]` - Compare options with pros/cons matrix
 - `/discuss:adversarial-doc-review [doc-path]` - Red-team a written PRD/ADR/spec in a fresh context, reporting only what would cause a bad design decision
 - `/discuss:grill [plan or idea]` - Interview you in rounds, each question with a recommended answer, until every decision is settled
+- `/discuss:decide [where the questions are]` - Settle pending decisions one per turn: options, a recommendation and why, each answer recorded where its question lives
 - `/discuss:wait-what [the part that lost you]` - Re-explain the last message simply, in the conversation's language
 - `/discuss:show-me [--local] [what to draw]` - Draw the flow, architecture, pipeline or sequence under discussion as a diagram page
 
@@ -90,6 +91,7 @@ Session retrospectives built on what the Claude Code logs actually measured — 
 
 **Commands:**
 - `/retro:session [--last N] [--session <id>]` - Digest this project's session logs, rank the friction by what it cost, and route each finding to a destination: a CLAUDE.md rule, a memory file, a permission rule, a hook, or a fix to a plugin in this repo. Scoped to one project per run
+- `/retro:repeated-asks [suspected request]` - Find the requests you keep typing by hand across every project and config dir, and route each to a skill, a skill fix or a CLAUDE.md line
 
 **Install:**
 ```bash

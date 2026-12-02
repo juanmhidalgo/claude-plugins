@@ -5,7 +5,8 @@ description: |
   idea is settled: "grill me", "interview me about this", "what do I still need to
   decide", "ask me everything before we start". Asks in rounds, each question with a
   recommended answer, and ends with a ledger of decisions. Does not implement.
-  Do NOT use to argue against a proposal (/discuss:challenge), for a one-pass critique
+  Do NOT use to walk through questions that already exist one at a time (/discuss:decide),
+  to argue against a proposal (/discuss:challenge), for a one-pass critique
   (/discuss:feature), to compare known options (/discuss:tradeoffs), or to write the
   spec (/feature-dev:spec).
 argument-hint: "<plan, decision, or idea>"

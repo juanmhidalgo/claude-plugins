@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0] - 2026-12-02
+
+### Added
+
+- **`/retro:repeated-asks`**: finds the requests you keep typing by hand, across every Claude config dir (`~/.claude`, `~/.claude-work`…), and routes each to where the fix lives. For each it reports the count, your own words, the skill that already overlaps it and whether that skill was invoked, and a destination (a new skill, a fix to an existing skill's description, or a CLAUDE.md line). It is the second exception to "one project at a time", so it runs only when you ask for a cross-project look.
+- `scripts/repeated_asks.py` (stdlib only), usable on its own. With no flags it lists candidate phrases found in at least 4 sessions and 2 projects. With `--grep REGEX` it prints every prompt matching a request you suspect, then a summary of hits, sessions, projects, config dirs and date range. It drops prompts sent by the SDK (`entrypoint` `sdk-*`, `promptSource: sdk`), compaction summaries, notifications and command wrappers. Pasted blocks are stripped even when unclosed, URLs and paths are ignored, and the current session is excluded. Tests: `scripts/test_repeated_asks.py`.
+
+### Changed
+
+- `/retro:session` sends "what do I keep asking for" to `/retro:repeated-asks`. `action-mapping.md` gets a row for a repeated request.
+
+### Why
+
+A retro across four config dirs found the same request ("ask me the decisions one at a time, with options and your recommendation") typed 11 times in 9 sessions across 7 projects, with no skill for it. Finding it took an ad-hoc script: `session-digest.sh` reads one project in one config dir, and the scope guard ruled out the rest. Phrase counting alone misses that kind of request, because it is reworded each time and carried by function words ("una a una", "uno a uno", "1 a 1"). That is why the skill pairs the candidate list with `--grep` over the paraphrases.
+
 ## [0.3.2] - 2026-11-04
 
 ### Fixed

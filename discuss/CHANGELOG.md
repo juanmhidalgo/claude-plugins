@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.17.0] - 2026-12-02
+
+### Added
+- **`/discuss:decide`**: settles decisions that are already pending, one per turn. It takes the questions from a file, a list of IDs, an issue label or the conversation, and answers the facts and already-settled ones itself (citing the source) so only real decisions reach you. The rest go in dependency order, one `AskUserQuestion` each, headed `<ID> (n de M)`, with two to four options, the recommended one first, and why it beats the runner-up. Each answer is recorded right away where its question lives (a `DECISIONS.md` entry, a spec, or issue comments posted after one confirmation), and it ends with a ledger. The model also triggers it from phrases like "vamos una a una" or "haceme las preguntas de a una". **Why:** a cross-project retro found the same request typed 11 times in 9 sessions across 7 projects in a month. `/discuss:grill` was never invoked in that time and does the opposite: it asks the whole frontier at once in plain text, and it builds the questions from an idea instead of working from existing ones. When the model was asked by hand, it once grouped four questions per picker anyway.
+
+### Changed
+- `/discuss:grill`'s description points to `/discuss:decide` for questions that already exist.
+
 ## [2.16.0] - 2026-11-04
 
 ### Changed
