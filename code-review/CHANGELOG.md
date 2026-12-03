@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.0.1 (2026-12-03)
+
+### Fixed
+- Test for the claim side of the per-shard coverage ledger: a shard that marks another shard's file `read` no longer hides it from `not_read` (fails if the ownership filter in `debtCoverage` is removed). CHANGELOG 5.0.0 case count corrected (14).
+- `review-loop.md` header rewrapped (synced from `shared/review-loop/`). No behaviour change.
+
 ## 5.0.0 (2026-12-03)
 
 ### Changed (breaking)
@@ -7,7 +13,7 @@
 - **`--pane` / `--no-pane` removed from `:tech-debt`**, and `:tech-debt` from the `review_in_pane` setting. A command that asks which findings to fix and edits the tree has no use for a collect-mode pane.
 
 ### Added
-- **The `debt` axis of `code-review:review` shards large changes and returns `coverage`.** New args `debt_files` (`[{path, added}]`) and `max_debt_shards`. Above 20 files or 1,500 added lines the axis splits by module (first two directories; a file under a top-level `tests/<name>/` joins the module named `<name>`; an oversized module splits by subdirectory, then into chunks; neighbouring small modules pack together), one `tech-debt-reviewer` per shard in parallel, each with `FILES` and `OTHER_CHANGED_FILES`. The reviewer's schema has a required per-file `coverage` ledger (`read` / `diff-only` / `not read`); a shard over a quarter unread is re-run once on those files (`review:debt.Nr`). The result gains `coverage` (`files`, `read`, `diff_only`, `not_read`, `shards`), computed from the ledgers (each shard's ledger counts only for its own files, keeping the best state); on the first round a `debt_files` path no ledger mentions counts as not read, while a delta round counts only what the reviewer's ledger lists; the axis status is `partial` with `failed_shards` when some shards failed; the verdict is the worst shard's; ids are `debt-<shard>.<n>`. A plan over the cap returns `stopped: 'debt-shards-over-cap'` with `debt_plan` before any agent runs. Delta rounds never shard. 12 new cases in `tests/workflows/review.test.mjs`.
+- **The `debt` axis of `code-review:review` shards large changes and returns `coverage`.** New args `debt_files` (`[{path, added}]`) and `max_debt_shards`. Above 20 files or 1,500 added lines the axis splits by module (first two directories; a file under a top-level `tests/<name>/` joins the module named `<name>`; an oversized module splits by subdirectory, then into chunks; neighbouring small modules pack together), one `tech-debt-reviewer` per shard in parallel, each with `FILES` and `OTHER_CHANGED_FILES`. The reviewer's schema has a required per-file `coverage` ledger (`read` / `diff-only` / `not read`); a shard over a quarter unread is re-run once on those files (`review:debt.Nr`). The result gains `coverage` (`files`, `read`, `diff_only`, `not_read`, `shards`), computed from the ledgers (each shard's ledger counts only for its own files, keeping the best state); on the first round a `debt_files` path no ledger mentions counts as not read, while a delta round counts only what the reviewer's ledger lists; the axis status is `partial` with `failed_shards` when some shards failed; the verdict is the worst shard's; ids are `debt-<shard>.<n>`. A plan over the cap returns `stopped: 'debt-shards-over-cap'` with `debt_plan` before any agent runs. Delta rounds never shard. 14 new cases in `tests/workflows/review.test.mjs`.
 - **`tech-debt-reviewer` reads every file in scope and reports a coverage ledger**; with `FILES` it reviews only those, grepping `OTHER_CHANGED_FILES` for duplication without reporting on them.
 - **`review-loop.md`**: with the `debt` axis it builds `debt_files` from `git diff --numstat --no-renames --diff-filter=d` (renamed files under their new path, deleted files left out; lockfiles, minified output, snapshots, vendored code and binaries left out), asks before running more shards than the cap, treats a `partial` axis like a failed one for its lost shards, prints a Coverage line from the workflow's `coverage`, and gains `gate: report`.
 

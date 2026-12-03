@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.1 (2026-12-03)
+
+### Fixed
+- `review-loop.md` header rewrapped (synced from `shared/review-loop/`). No behaviour change.
+
 ## 1.14.0 (2026-12-03)
 
 ### Changed

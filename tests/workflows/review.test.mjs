@@ -370,6 +370,20 @@ describe('debt shards', () => {
     assert.equal(result.coverage.read, 30)
   })
 
+  test('a shard cannot claim as read a file its owner left unread', async () => {
+    const debt_files = [...files('apps/a', 15), ...files('apps/b', 15)]
+    const handler = (_retry, prompt) => {
+      const own = filesIn(prompt)
+      const isB = own[0].startsWith('apps/b')
+      const mine = own.map((file) => ({ file, read: isB && file === 'apps/b/f0.py' ? 'not read' : 'read' }))
+      const claim = isB ? [] : [{ file: 'apps/b/f0.py', read: 'read' }]
+      return report([], { verdict: 'CLEAN', coverage: [...mine, ...claim] })
+    }
+    const { result } = await wf.run({ ...DEBT, debt_files }, debtStub(handler))
+    assert.deepEqual(result.coverage.not_read, ['apps/b/f0.py'])
+    assert.equal(result.coverage.read, 29)
+  })
+
   test('other axes run unsharded beside the debt shards', async () => {
     const debt_files = [...files('apps/a', 15), ...files('apps/b', 15)]
     const { result, calls } = await wf.run({ ...ARGS, debt_files }, debtStub(readAll()))

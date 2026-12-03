@@ -1,8 +1,8 @@
 # The review loop
 
-Shared by `/feature-dev:harden`, `/github-issues:work`, `/factory:harden` and
-`/code-review:tech-debt` (canonical copy in `shared/review-loop/`; edit it there and run
-`shared/sync.sh --write`). It drives code-review's `code-review:review` workflow
+Shared by `/feature-dev:harden`, `/github-issues:work`, `/factory:harden`
+and `/code-review:tech-debt` (canonical copy in `shared/review-loop/`; edit it
+there and run `shared/sync.sh --write`). It drives code-review's `code-review:review` workflow
 and owns the one decision the workflow cannot make: which findings to fix. A
 workflow takes no input mid-run, so each run is one stage and the approval
 happens here, between them.
