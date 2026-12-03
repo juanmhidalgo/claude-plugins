@@ -162,7 +162,7 @@ describe('result', () => {
       mode: 'analyze', target: 'src/service.py', verdict: 'CONTESTED', gh_available: true, data_gaps: ['PR 12 file list truncated'],
       contested: 3, explore: 'ran', scout: 'ran', headline: 'shared, well covered',
     })
-    assert.equal(result.scout, report)
+    assert.deepEqual(result.scout, report)
     assert.equal(result.explore.summary, 'shared, well covered')
     assert.ok(logs.includes('scout CONTESTED (3 overlap(s)), explore ran'))
   })

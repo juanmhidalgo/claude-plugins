@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.0] - 2026-12-03
+
+### Added
+- **`/refactor:debt-scan`**: audits a whole repository for technical debt. `scripts/debt_scan.py` (stdlib only) detects the stacks per directory (repo root and first-level directories: `manage.py`/`pyproject.toml` → Python, a `package.json` with `vue` → Vue, with `react` → React, reported as unsupported beyond duplication and literals), runs jscpd v5 and knip through `npx`, a Python AST detector for renamed function copies, ruff `C901`, the repo's own eslint with complexity and function-length rules, a literal scan for model ids and URLs, and `git log` churn; it merges what two detectors found on the same files, drops what `.debt-scan.toml` declares intentional and ranks by size × log churn, with a bonus for *versioned copies* and *half extractions* (a clone with one side in a shared module). A detector whose tool is missing or fails is reported with its status and the scan goes on. The command sends the top candidates (default 25, at most 10 complexity and 5 unused) to the new **`debt-triage` workflow**: batches of 5, one read-only **`debt-triager`** (opus) each, retried once for the ids a batch left out, verdicts `DEBT` / `INTENDED` / `NOT_DEBT` / `UNSURE` with `[read]`/`[derived]` evidence, and a backlog ordered by `(impact + risk) × (6 − effort)`; a candidate no triager returned is `untriaged`, never dropped. Without a config it proposes `.debt-scan.toml` from the `INTENDED` verdicts. 22 tests in `scripts/test_debt_scan.py`, 11 in `tests/workflows/debt-triage.test.mjs`.
+- **`tests/workflows/harness.mjs` JSON round-trips what crosses `parallel()` and `pipeline()`**, as the Workflow tool does. The first live run of `debt-triage` failed with `TypeError: {} is not iterable`: a batch returned a `Map`, which the runtime serialized to `{}`, while the harness passed it through and the tests were green. With the round trip the same bug fails 9 of the 11 tests. `refactor.test.mjs` compared the scout report by reference; it now compares by value.
+
+**Why:** an exploratory scan of two production repos (a Django API and a Vue app) showed the debt worth fixing first was invisible to a diff review: versioned copies of whole pipelines and components (half the duplication in one repo), extractions that left a live copy behind, and model ids hardcoded in four modules. Each was found by a tool and confirmed only by reading the callers, which is the split this command makes.
+
 ## [1.6.0] - 2026-11-04
 
 ### Added

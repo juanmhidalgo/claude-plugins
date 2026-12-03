@@ -14,6 +14,32 @@ Structured refactoring workflow tools for Claude Code.
 
 ## Commands
 
+### `/refactor:debt-scan [path] [--top N] [--detect-only] [--no-npx]`
+
+Audit a whole repository for technical debt. Deterministic tools find the candidates, a read-only `debt-triager` judges each one (`DEBT`, `INTENDED`, `NOT_DEBT`, `UNSURE`), and the result is a backlog ordered by `(impact + risk) × (6 − effort)`.
+
+Stacks are detected per directory, so a monorepo with `backend/` and `frontend/` gets both sets:
+
+| Detector | Stack | Finds |
+|---|---|---|
+| jscpd v5 (`npx`) | all | duplicated blocks, classified as *versioned copy* (`X` / `NewX` / `XV2` / `v4/`), *half extraction* (one side is `shared`, `_internal`, `composables`, `utils`…), same-file or plain clone |
+| Python AST | Python | functions with the same body once identifiers are renamed (copies jscpd v4 missed) |
+| ruff `C901` | Python | functions at or above complexity 15 |
+| the repo's eslint | Vue | complexity ≥ 15, functions over 80 lines |
+| knip (`npx`) | Vue | unused files and dependencies |
+| literals | all | model ids in 3+ files, URLs in 2+ files |
+| git log | all | churn over the last year, used to rank |
+
+React is detected but only gets jscpd and literals in this version. Optional `.debt-scan.toml` at the repo root: `exclude` globs, `[[intentional]]` duplication (frozen copies, vendored code) with a `reason`, `[[roots]]` to force the stacks, `[thresholds]`. Without one, the command proposes it from the triage's `INTENDED` verdicts.
+
+```
+/refactor:debt-scan
+/refactor:debt-scan ../other-repo --top 15
+/refactor:debt-scan --detect-only
+```
+
+---
+
 ### `/refactor:analyze <file-or-directory>`
 
 Analyze code for refactoring opportunities. Identifies complexity, duplication, extraction candidates, and code smells.

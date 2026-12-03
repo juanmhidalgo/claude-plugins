@@ -30,9 +30,14 @@ export async function loadWorkflow(relPath) {
   return { meta, file, run: (args, stub, extra) => run(factory, args, stub, extra) }
 }
 
+// What crosses parallel()/pipeline() in the Workflow tool is serialized: a Map or
+// a Set comes back as {} (a debt-triage run failed live on exactly that). JSON
+// round-trip the results here so a test sees what the script will see.
+const serialized = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))
+
 // parallel(thunks): a barrier that never rejects; a thunk that throws resolves to null.
 export const parallel = (thunks) => Promise.all(thunks.map(async (thunk) => {
-  try { return await thunk() } catch { return null }
+  try { return serialized(await thunk()) } catch { return null }
 }))
 
 // pipeline(items, ...stages): each item runs through the stages independently. A stage receives
@@ -40,7 +45,7 @@ export const parallel = (thunks) => Promise.all(thunks.map(async (thunk) => {
 export const pipeline = (items, ...stages) => Promise.all(items.map(async (item, index) => {
   let prev = item
   for (const stage of stages) {
-    try { prev = await stage(prev, item, index) } catch { return null }
+    try { prev = serialized(await stage(prev, item, index)) } catch { return null }
   }
   return prev
 }))

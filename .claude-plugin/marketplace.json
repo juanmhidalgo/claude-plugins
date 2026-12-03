@@ -78,7 +78,7 @@
       "name": "refactor",
       "source": "./refactor",
       "description": "Structured refactoring workflow: analyze, plan, and extract code safely",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "author": {
         "name": "Juan M. Hidalgo"
       },
