@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.8.0] - 2026-12-03
+
+### Added
+- **`/refactor:debt-guard`**: turns a triaged debt scan into a proposal of prevention tooling. `scripts/debt_guard.py` (stdlib only) inventories the guard tooling the repo already has (ruff and ESLint config and installed version, knip, jscpd, semgrep, import-linter, pre-commit, husky/lint-staged, CI files and the tools they run, CODEOWNERS, `DEPRECATED.md`, `.debt-scan.toml`) and maps every `DEBT` verdict to the rule that would have stopped it: complexity gate, duplication gate on the diff, deprecation register, shared-module guard, single-source literal rule, knip gate, scheduled scan. Each proposal cites its verdicts, says whether the tool is `new`, `extend` or `present`, and counts the existing findings its baseline would freeze (ESLint bulk suppressions only from 9.24). A complexity gate carries `enforced`: false when no CI job or hook runs that linter, so the proposal adds the step instead of a rule that gates nothing. `INTENDED` verdicts become exclusions; a kind judged only `NOT_DEBT` is not recommended; a kind with candidates nobody triaged needs triage first, never a rule. The command writes the semgrep/hook rules the script cannot from the evidence files and the proposal document; it never writes configuration. 13 tests in `scripts/test_debt_guard.py`.
+
+### Changed
+- `/refactor:debt-scan` saves the triage result as `<scratchpad>/debt-scan-<repo>.triage.json` and points to `/refactor:debt-guard`; `debt_scan.py`'s report includes the `thresholds` it used, so the guard's baselines count with the same values.
+
+**Why:** a prevention proposal written by hand for one repo was useful because every rule cited a finding of that repo and none was a generic linter list; this makes that repeatable.
+
 ## [1.7.0] - 2026-12-03
 
 ### Added

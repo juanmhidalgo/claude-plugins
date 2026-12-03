@@ -558,6 +558,7 @@ def scan(repo: Path, allow_npx: bool = True) -> dict:
         'head': git(repo, 'rev-parse', '--short', 'HEAD').strip(),
         'config': '.debt-scan.toml' if (repo / '.debt-scan.toml').exists() else None,
         'roots': roots,
+        'thresholds': thresholds,
         'detectors': statuses,
         'counts': dict(collections.Counter(f"{c['kind']}/{c['subkind']}" for c in ranked)),
         'intentional': [{'files': c['files'], 'reason': c['intentional']} for c in intentional],

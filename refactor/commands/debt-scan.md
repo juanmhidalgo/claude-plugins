@@ -93,6 +93,9 @@ Each `debt-triager` reads its batch and returns a verdict per candidate:
 impact/risk/effort score. The workflow orders the backlog by
 `(impact + risk) × (6 − effort)`.
 
+Save the workflow's result as `<scratchpad>/debt-scan-<repo name>.triage.json`
+(the JSON as returned, no edits): `/refactor:debt-guard` reads it.
+
 Before presenting, two cheap checks:
 
 1. **Citations**: open two `[read]` evidence lines from the backlog and confirm
@@ -142,3 +145,5 @@ function_lines = 80
 **Next step.** Name the top backlog item and its action: `delete-copy` and
 `remove-unused` are usually a single PR; `split`, `extract-shared` and
 `decide-version` go through `/refactor:plan <file>` first.
+To keep the debt from coming back, `/refactor:debt-guard` turns the `DEBT`
+verdicts into a proposal of lint rules, gates and baselines.
