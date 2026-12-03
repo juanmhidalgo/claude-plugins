@@ -7,7 +7,7 @@ description: |
   and CI the repo already has. Writes a proposal document; changes no configuration.
   Do NOT use without a triaged scan (run /refactor:debt-scan first), or to fix the debt itself
   (/refactor:plan).
-argument-hint: "[path] [--scan <json>] [--triage <json>] [--write]"
+argument-hint: "[path] [--scan <json>] [--triage <json>]... [--write]"
 allowed-tools:
   - Bash(git -C *)
   - Bash(git rev-parse *)
@@ -39,21 +39,25 @@ freezes what already exists, and gates only new code.
 ## 1. Resolve
 
 From the arguments: a path (default: the current directory), `--scan <json>`
-and `--triage <json>` (default: `<scratchpad>/debt-scan-<repo name>.json` and
-`<scratchpad>/debt-scan-<repo name>.triage.json`, what `/refactor:debt-scan`
-writes), and `--write`.
+(default: `<scratchpad>/debt-scan-<repo name>.json`), `--triage <json>`, which
+can repeat (default: every `<scratchpad>/debt-scan-<repo name>.triage*.json`,
+what `/refactor:debt-scan` writes with and without `--kind`), and `--write`.
+
+Pass the triage files oldest first (by modification time): a later verdict on
+the same candidate wins. The script matches verdicts to the current scan by
+kind and files, so runs made on an earlier scan still count; a verdict whose
+candidate is no longer in the scan is dropped, and the script says how many.
 
 Resolve the repo root with `git -C <path> rev-parse --show-toplevel`. Not a git
 repository → stop and say so.
 
 No triage file → stop: proposals come only from triage verdicts, and a scan run
-with `--detect-only` has none. Say to run `/refactor:debt-scan` (with a larger
-`--top` if the backlog was thin) and come back.
+with `--detect-only` has none. Say to run `/refactor:debt-scan` and come back.
 
 ## 2. Map
 
 ```
-python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/debt_guard.py --repo <root> --scan <scan json> --triage <triage json> --out <scratchpad>/debt-guard-<repo name>.json
+python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/debt_guard.py --repo <root> --scan <scan json> --triage <oldest> [--triage <next> ...] --out <scratchpad>/debt-guard-<repo name>.json
 ```
 
 It inventories the guard tooling the repo has (ruff and ESLint config and
@@ -135,7 +139,8 @@ From not_recommended, with the verdicts behind it. Always: a global duplication 
 threshold (it blocks on old debt and gets switched off).
 
 ## Needs triage first
-From untriaged: the rule, how many candidates, and `/refactor:debt-scan --top <n>` to judge them.
+From untriaged: the rule, how many candidates, and `/refactor:debt-scan --kind <kind>` to judge them
+(then run /refactor:debt-guard again: it merges the new verdicts).
 
 ## Suggested first PR
 The proposals that are cheap (extend an existing tool, local hook, no CI wiring) and cite the

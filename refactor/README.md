@@ -14,7 +14,7 @@ Structured refactoring workflow tools for Claude Code.
 
 ## Commands
 
-### `/refactor:debt-scan [path] [--top N] [--detect-only] [--no-npx]`
+### `/refactor:debt-scan [path] [--top N] [--kind K[,K...]] [--detect-only] [--no-npx]`
 
 Audit a whole repository for technical debt. Deterministic tools find the candidates, a read-only `debt-triager` judges each one (`DEBT`, `INTENDED`, `NOT_DEBT`, `UNSURE`), and the result is a backlog ordered by `(impact + risk) × (6 − effort)`.
 
@@ -35,12 +35,13 @@ React is detected but only gets jscpd and literals in this version. Optional `.d
 ```
 /refactor:debt-scan
 /refactor:debt-scan ../other-repo --top 15
+/refactor:debt-scan --kind unused,clone/half-extraction   # triage only these kinds
 /refactor:debt-scan --detect-only
 ```
 
 ---
 
-### `/refactor:debt-guard [path] [--scan <json>] [--triage <json>] [--write]`
+### `/refactor:debt-guard [path] [--scan <json>] [--triage <json>]... [--write]`
 
 Run after `/refactor:debt-scan`. Proposes the tooling that would keep the confirmed debt from coming back, as a ratchet: freeze what exists with a baseline, gate only new code. `scripts/debt_guard.py` inventories what the repo already has (ruff/ESLint config and version, knip, jscpd, semgrep, import-linter, pre-commit, husky/lint-staged, CI, `DEPRECATED.md`) and maps each `DEBT` verdict to a rule:
 
@@ -52,7 +53,7 @@ Run after `/refactor:debt-scan`. Proposes the tooling that would keep the confir
 | half-finished extractions, scattered literals | a rule written from the finding (local hook or semgrep) |
 | unused files (Vue) | knip in CI with today's findings as the ignore list |
 
-`INTENDED` verdicts become exclusions; a kind the triage judged not debt is listed as not recommended, one nobody triaged as needing triage first. Writes a proposal document to the scratchpad (`--write`: `PROPOSAL-tech-debt-prevention.md` at the repo root); never touches configuration.
+`INTENDED` verdicts become exclusions; a kind the triage judged not debt is listed as not recommended, one nobody triaged as needing triage first, with the `/refactor:debt-scan --kind` run that would judge it. Verdicts from several runs (a full one, then `--kind` ones) are merged, the latest winning. Writes a proposal document to the scratchpad (`--write`: `PROPOSAL-tech-debt-prevention.md` at the repo root); never touches configuration.
 
 ```
 /refactor:debt-scan && /refactor:debt-guard

@@ -224,6 +224,29 @@ def triage_entries(triage: dict) -> list[dict]:
     return out
 
 
+def candidate_key(c: dict) -> tuple:
+    return (c.get('kind'), c.get('subkind'), tuple(sorted(c.get('files') or [])))
+
+
+def merge_triages(scan: dict, triages: list[dict]) -> tuple[list[dict], int]:
+    """Entries from several triage files, oldest first: a later verdict on the same candidate wins.
+
+    Candidate ids are assigned per scan, so entries are matched to the current scan by
+    kind, subkind and files and take its id; one that is no longer in the scan is dropped.
+    """
+    ids = {candidate_key(c): c['id'] for c in scan.get('candidates', [])}
+    merged: dict[tuple, dict] = {}
+    dropped = 0
+    for tri in triages:
+        for e in triage_entries(tri):
+            key = candidate_key(e)
+            if key not in ids:
+                dropped += 1
+                continue
+            merged[key] = {**e, 'id': ids[key]}
+    return list(merged.values()), dropped
+
+
 def entry_root(e: dict, roots: list[dict]) -> str:
     return root_of(e['files'][0], roots) if e['files'] else '.'
 
@@ -327,11 +350,11 @@ def unused_proposal(scan, inv, roots, root) -> dict:
                                 'config; CI runs `knip --include files,dependencies` and fails on anything new.'}}
 
 
-def build(scan: dict, triage: dict, repo: Path, head: str | None) -> dict:
+def build(scan: dict, triage: dict | list[dict], repo: Path, head: str | None) -> dict:
     roots = scan.get('roots', [])
     thresholds = {**DEFAULT_THRESHOLDS, **(scan.get('thresholds') or {})}
     inv = inventory(repo, roots)
-    entries = triage_entries(triage)
+    entries, dropped = merge_triages(scan, triage if isinstance(triage, list) else [triage])
     stack = {r['path']: r['stack'] for r in roots}
 
     proposals, not_recommended, untriaged = [], [], []
@@ -439,7 +462,7 @@ def build(scan: dict, triage: dict, repo: Path, head: str | None) -> dict:
     return {
         'repo': repo.name, 'head': head, 'scan_head': scan.get('head'),
         'stale': bool(head and scan.get('head') and not head.startswith(scan['head']) and not scan['head'].startswith(head)),
-        'triaged': len(entries), 'candidates': len(scan.get('candidates', [])),
+        'triaged': len(entries), 'dropped_verdicts': dropped, 'candidates': len(scan.get('candidates', [])),
         'thresholds': thresholds, 'inventory': inv,
         'proposals': proposals, 'not_recommended': not_recommended, 'untriaged': untriaged,
     }
@@ -449,11 +472,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n')[0])
     parser.add_argument('--repo', required=True)
     parser.add_argument('--scan', required=True, help="debt_scan.py's JSON")
-    parser.add_argument('--triage', required=True, help='the triage result /refactor:debt-scan saved')
+    parser.add_argument('--triage', required=True, action='append',
+                        help='a triage result /refactor:debt-scan saved; repeat it, oldest first, to merge runs')
     parser.add_argument('--out', required=True)
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
-    scan, triage = load_json(Path(args.scan)), load_json(Path(args.triage))
+    scan, triage = load_json(Path(args.scan)), [load_json(Path(t)) for t in args.triage]
     if not scan.get('roots'):
         print(f'error: {args.scan} is not a debt_scan.py report', file=sys.stderr)
         return 2
@@ -465,7 +489,8 @@ def main(argv: list[str] | None = None) -> int:
     result = build(scan, triage, repo, head)
     Path(args.out).write_text(json.dumps(result, indent=1))
     print(f"{result['repo']}@{head} (scan {result['scan_head']}{', STALE' if result['stale'] else ''}): "
-          f"{result['triaged']} triaged of {result['candidates']}")
+          f"{result['triaged']} triaged of {result['candidates']}"
+          + (f" ({result['dropped_verdicts']} verdicts on candidates no longer in the scan dropped)" if result['dropped_verdicts'] else ''))
     for p in result['proposals']:
         print(f"  {p['id']:<4}{p['rule']:<22}{p['root']:<10}{p['status']:<9}{len(p['evidence'])} DEBT, "
               f"{len(p['exclusions'])} exclusions")

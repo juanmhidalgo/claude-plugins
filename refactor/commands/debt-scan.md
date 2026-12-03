@@ -7,7 +7,7 @@ description: |
   by priority. Python/Django and Vue in this version; React gets duplication and literals only.
   Do NOT use to review a diff or a branch (/code-review:tech-debt), or to plan one refactor
   (/refactor:analyze, /refactor:plan).
-argument-hint: "[path] [--top N] [--detect-only] [--no-npx]"
+argument-hint: "[path] [--top N] [--kind K[,K...]] [--detect-only] [--no-npx]"
 allowed-tools:
   - Bash(git -C *)
   - Bash(git rev-parse *)
@@ -37,8 +37,11 @@ Never present a tool's candidate as debt before the triage has judged it.
 ## 1. Resolve
 
 From the arguments: a path (default: the current directory), `--top N`
-(default 25: how many candidates go to triage), `--detect-only` (stop after
-the scan) and `--no-npx` (skip the detectors that download a package).
+(default 25: how many candidates go to triage), `--kind` (triage only these
+kinds: `clone`, `complexity`, `unused`, `literal`, or a `kind/subkind` such as
+`clone/half-extraction`; comma-separated), `--detect-only` (stop after the
+scan) and `--no-npx` (skip the detectors that download a package). An unknown
+kind → stop and list the kinds and subkinds the scan's `counts` has.
 
 Resolve the repo root with `git -C <path> rev-parse --show-toplevel`. Not a git
 repository → stop and say so.
@@ -74,6 +77,10 @@ fill the batch: at most 10 `complexity` and at most 5 `unused`. Skip past the
 capped ones and keep filling with the next candidates of other kinds.
 Candidates are ranked by size times churn: an ordering, not a verdict.
 
+`--kind` → keep only the candidates of those kinds first, then take them in
+score order up to `--top`. The caps do not apply to a kind you named: asking
+for `unused` means wanting more than five of them.
+
 `--detect-only` → present the selection grouped by kind (id, title, score,
 churn) and the counts for the rest, then stop. Nothing has been judged; say so.
 
@@ -93,8 +100,11 @@ Each `debt-triager` reads its batch and returns a verdict per candidate:
 impact/risk/effort score. The workflow orders the backlog by
 `(impact + risk) × (6 − effort)`.
 
-Save the workflow's result as `<scratchpad>/debt-scan-<repo name>.triage.json`
-(the JSON as returned, no edits): `/refactor:debt-guard` reads it.
+Save the workflow's result (the JSON as returned, no edits) as
+`<scratchpad>/debt-scan-<repo name>.triage.json`, or with `--kind` as
+`<scratchpad>/debt-scan-<repo name>.triage-<kinds>.json` (`/` and `,` replaced
+by `-`), so a run for one kind does not overwrite the verdicts of an earlier
+run. `/refactor:debt-guard` reads and merges them all.
 
 Before presenting, two cheap checks:
 

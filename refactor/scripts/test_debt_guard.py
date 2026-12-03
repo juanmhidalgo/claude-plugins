@@ -172,6 +172,18 @@ class Build(TempRepo):
         self.assertIn('eslint did not run', by['complexity-gate']['baseline']['how'])
         self.assertEqual(by['unused-gate']['baseline']['existing_files'], 2)
 
+    def test_triage_files_merge_by_candidate_later_wins_and_ids_follow_the_scan(self):
+        c = {x['id']: x for x in PY_SCAN['candidates']}
+        old_run = triage(not_debt=[verdict({**c['c1'], 'id': 'c9'}, 'NOT_DEBT')],  # same candidate, older id
+                         debt=[verdict(cand(77, 'clone', 'clone', ['gone.py', 'x.py']), 'DEBT')])
+        new_run = triage(debt=[verdict(c['c1'], 'DEBT')])
+        entries, dropped = dg.merge_triages(PY_SCAN, [old_run, new_run])
+        self.assertEqual([(e['id'], e['verdict']) for e in entries], [('c1', 'DEBT')])
+        self.assertEqual(dropped, 1)
+        entries, _ = dg.merge_triages(PY_SCAN, [old_run])
+        self.assertEqual([(e['id'], e['verdict']) for e in entries], [('c1', 'NOT_DEBT')])
+        self.assertEqual(self.build([old_run, new_run])['dropped_verdicts'], 1)
+
     def test_stale_when_head_moved(self):
         self.assertTrue(dg.build({**PY_SCAN, 'head': 'zzz9999'}, triage(), self.repo, 'abc1234')['stale'])
         self.assertFalse(self.build(triage())['stale'])
@@ -185,7 +197,7 @@ class Cli(TempRepo):
         c = PY_SCAN['candidates'][0]
         tri.write_text(json.dumps(triage(debt=[verdict(c, 'DEBT')])))
         proc = subprocess.run([sys.executable, '-I', str(SCRIPT), '--repo', str(self.repo), '--scan', str(scan),
-                               '--triage', str(tri), '--out', str(out)], capture_output=True, text=True)
+                               '--triage', str(tri), '--triage', str(tri), '--out', str(out)], capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn('complexity-gate', proc.stdout)
         self.assertEqual(json.loads(out.read_text())['proposals'][0]['rule'], 'complexity-gate')

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.0] - 2026-12-03
+
+### Added
+- **`/refactor:debt-scan --kind K[,K...]`** triages only the named kinds (`clone`, `complexity`, `unused`, `literal`) or `kind/subkind` (`clone/half-extraction`); the per-kind caps do not apply to a kind that was named. A `--kind` run saves its verdicts as `debt-scan-<repo>.triage-<kinds>.json`, so it does not overwrite an earlier run.
+- **`debt_guard.py` takes `--triage` more than once** and merges the runs oldest first, a later verdict on the same candidate winning. Verdicts are matched to the current scan by kind, subkind and files and take its candidate id, so runs made on an earlier scan still count; one whose candidate left the scan is dropped and counted (`dropped_verdicts`). `/refactor:debt-guard` reads every `debt-scan-<repo>.triage*.json` by default and points untriaged kinds to `/refactor:debt-scan --kind <kind>`. 14 tests in `scripts/test_debt_guard.py`.
+
+**Why:** in a Vue app the candidates debt-guard needed judged (unused files, half-finished extractions, literals) ranked as low as #226, so reaching them by raising `--top` meant triaging two hundred others first.
+
 ## [1.8.0] - 2026-12-03
 
 ### Added
