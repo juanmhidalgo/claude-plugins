@@ -30,6 +30,17 @@ git diff --cached --name-only
 git diff --cached
 ```
 
+**When the prompt has `FILES`**, you are one shard of a larger change: review
+only those files, and pass them as pathspecs (`git diff <base>...HEAD -- <files>`)
+instead of reading the whole diff. `OTHER_CHANGED_FILES` are the rest of the
+change, reviewed by other shards: grep them for duplication with your files,
+but do not report findings located in them.
+
+**Read every file in scope.** At minimum its diff hunk; open the full file when
+the hunk alone cannot tell you about length, nesting, responsibilities or
+duplication. Do not stop at the first few files that look representative: a
+verdict on a sample is a verdict on files you never saw.
+
 ## Analysis Categories
 
 ### 1. Complexity (HIGH impact)
@@ -179,7 +190,19 @@ silent empty report is indistinguishable from an analysis that failed to run.
 ### Positive Patterns
 - [Call out things done well — good abstractions, clean separation, test coverage, consistent patterns]
 - [Recognizing good work is cheap and valuable]
+
+### Coverage
+| File | Read |
+|------|------|
+| `path/to/file.py` | read \| diff-only \| not read |
 ```
+
+The Coverage table lists **every** file in your scope (`FILES`, or the whole
+diff), one row each. `read` = you opened the file; `diff-only` = you read its
+hunks; `not read` = neither. When your report goes through a structured output
+tool, the same ledger goes in its `coverage` field instead. The caller computes
+coverage from the ledger and re-runs what is `not read`, so an honest `not read`
+costs nothing and a `read` you did not do hides a gap.
 
 ## Verdict Decision Rules
 

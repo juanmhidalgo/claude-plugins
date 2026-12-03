@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.0 (2026-12-03)
+
+### Changed
+- **The review loop shards the debt axis on large changes and reports coverage** (`references/review-loop.md`, synced from `shared/review-loop/`). With `debt` in the axes it passes `debt_files` from `git diff --numstat`; code-review's `code-review:review` workflow (5.0.0) splits a change over 20 files or 1,500 added lines into one tech-debt reviewer per module and returns a per-file `coverage`, shown as a Coverage line with the files not read named. More than 8 shards asks first (under `gate: all-confirmed`, relaunches with the cap raised and says so). A `partial` debt axis is handled like a failed one for its lost shards. New `gate: report` for read-only callers. **Why:** one debt reviewer handed 90+ files read three of them and reported a verdict for the whole change. Needs code-review 5.0.0; an older workflow ignores `debt_files` and runs one reviewer as before.
+
 ## 3.1.0 (2026-11-13)
 
 ### Added

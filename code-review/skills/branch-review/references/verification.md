@@ -1,6 +1,6 @@
 # Verification & presentation protocol
 
-Shared by `/code-review:branch`, `:staged`, `:pr`, `:tech-debt`,
+Shared by `/code-review:branch`, `:staged`, `:pr`, `:tech-debt` (through the review workflow),
 `:staged-pipeline` and `:receive`. This file is the single source of truth for
 what happens to findings **after** a reviewer produces them and **before** they
 reach the user.

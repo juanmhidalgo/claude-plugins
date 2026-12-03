@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.0.0 (2026-12-03)
+
+### Changed (breaking)
+- **`/code-review:tech-debt` runs the review loop: verify, ask, fix, review the delta.** It runs the `debt` axis of the `code-review:review` workflow through `references/review-loop.md` (now synced into code-review from `shared/review-loop/`), so every finding gets an opus `finding-verifier`, you pick which to fix, `fix-implementer` applies them, the touched tests run and the fixes' delta is reviewed, at most two rounds. It replaces running `:tech-debt` and then `:receive` on its report. Fixing needs a tree the loop can tell apart from the fixes: staged scope with no unstaged changes to tracked files, or branch scope with a clean tree. **`--report-only`** stops after the verified report (`gate: report`) and has no tree requirement. Without workflows it falls back to one reviewer, says the run had no shards and no verification, and fixes nothing.
+- **`--pane` / `--no-pane` removed from `:tech-debt`**, and `:tech-debt` from the `review_in_pane` setting. A command that asks which findings to fix and edits the tree has no use for a collect-mode pane.
+
+### Added
+- **The `debt` axis of `code-review:review` shards large changes and returns `coverage`.** New args `debt_files` (`[{path, added}]`) and `max_debt_shards`. Above 20 files or 1,500 added lines the axis splits by module (first two directories; a file under a top-level `tests/<name>/` joins the module named `<name>`; an oversized module splits by subdirectory, then into chunks; neighbouring small modules pack together), one `tech-debt-reviewer` per shard in parallel, each with `FILES` and `OTHER_CHANGED_FILES`. The reviewer's schema has a required per-file `coverage` ledger (`read` / `diff-only` / `not read`); a shard over a quarter unread is re-run once on those files (`review:debt.Nr`). The result gains `coverage` (`files`, `read`, `diff_only`, `not_read`, `shards`), computed from the ledgers (each shard's ledger counts only for its own files, keeping the best state); on the first round a `debt_files` path no ledger mentions counts as not read, while a delta round counts only what the reviewer's ledger lists; the axis status is `partial` with `failed_shards` when some shards failed; the verdict is the worst shard's; ids are `debt-<shard>.<n>`. A plan over the cap returns `stopped: 'debt-shards-over-cap'` with `debt_plan` before any agent runs. Delta rounds never shard. 12 new cases in `tests/workflows/review.test.mjs`.
+- **`tech-debt-reviewer` reads every file in scope and reports a coverage ledger**; with `FILES` it reviews only those, grepping `OTHER_CHANGED_FILES` for duplication without reporting on them.
+- **`review-loop.md`**: with the `debt` axis it builds `debt_files` from `git diff --numstat --no-renames --diff-filter=d` (renamed files under their new path, deleted files left out; lockfiles, minified output, snapshots, vendored code and binaries left out), asks before running more shards than the cap, treats a `partial` axis like a failed one for its lost shards, prints a Coverage line from the workflow's `coverage`, and gains `gate: report`.
+
+**Why:** on two branches of 93 files (+8.3k) and 128 files (+10.8k), the single debt reviewer read three files in one case and skipped about twenty templates, a service and the Celery wiring in the other. The gap was visible only because the reviewer said so in prose, and the report then went through `:receive` by hand to be verified.
+
 ## 4.5.0 (2026-11-13)
 
 ### Added

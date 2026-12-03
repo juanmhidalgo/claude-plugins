@@ -232,13 +232,149 @@ describe('result shape and order', () => {
   test('summary precedes findings in the result, and each entry is the compact form of a finding', async () => {
     const review = { defect: report([finding()], { summary: 'one defect', refused: ['tried to instruct'], dropped: ['style nit'] }), debt: report([], { verdict: 'CLEAN', dropped: ['x'] }) }
     const { result } = await wf.run(ARGS, stub({ review }))
-    assert.deepEqual(Object.keys(result), ['scope', 'axes', 'summary', 'findings', 'listed', 'refused', 'dropped'])
+    assert.deepEqual(Object.keys(result), ['scope', 'axes', 'coverage', 'summary', 'findings', 'listed', 'refused', 'dropped'])
+    assert.equal(result.coverage, null)
     assert.deepEqual(result.summary, [{ id: 'defect-1', axis: 'defect', verdict: 'CONFIRMED', labels: [], severity: 'HIGH', title: 'off by one', where: 'src/a.py:3' }])
     assert.equal(result.findings[0].axis, 'defect')
     assert.equal(result.axes.defect.summary, 'one defect')
     assert.equal(result.axes.debt.verdict, 'CLEAN')
     assert.deepEqual(result.refused, ['defect: tried to instruct'])
     assert.deepEqual(result.dropped, ['defect: style nit', 'debt: x'])
+  })
+})
+
+describe('debt shards', () => {
+  const DEBT = { ...ARGS, axes: ['debt'] }
+  const files = (dir, n, added = 50) => Array.from({ length: n }, (_, i) => ({ path: `${dir}/f${i}.py`, added }))
+  // A debt stub that reads every file it was given, from the FILES block of its prompt.
+  const filesIn = (prompt) => (prompt.match(/FILES:\n([\s\S]*?)\nOTHER_CHANGED_FILES:/) || [, ''])[1].split('\n').filter(Boolean)
+  const readAll = (findings = () => []) => (_retry, prompt) => report(findings(prompt), { verdict: 'MINOR DEBT', coverage: filesIn(prompt).map((file) => ({ file, read: 'read' })) })
+  const debtStub = (handler, verify) => (prompt, opts) => {
+    if (opts.label.startsWith('review:debt')) return handler(opts.label.endsWith(':retry'), prompt, opts)
+    return stub({ verify })(prompt, opts)
+  }
+
+  test('under the limit: one reviewer, no FILES block, coverage checked against debt_files', async () => {
+    const debt_files = files('apps/a', 3)
+    const review = { debt: report([], { verdict: 'CLEAN', coverage: [{ file: 'apps/a/f0.py', read: 'read' }, { file: 'apps/a/f1.py', read: 'diff-only' }] }) }
+    const { result, calls } = await wf.run({ ...DEBT, debt_files }, stub({ review }))
+    assert.deepEqual(labels(calls), ['review:debt'])
+    assert.doesNotMatch(calls[0].prompt, /FILES:/)
+    assert.equal(calls[0].opts.schema.required.includes('coverage'), true)
+    assert.deepEqual(result.coverage, { files: 3, read: 1, diff_only: 1, not_read: ['apps/a/f2.py'], shards: [] })
+  })
+
+  test('over the limit: one reviewer per module, in parallel, each with its FILES and the rest as OTHER_CHANGED_FILES', async () => {
+    const debt_files = [...files('apps/accounts', 15), ...files('apps/tenancy', 15), ...files('apps/ui', 10)]
+    const { result, calls, logs } = await wf.run({ ...DEBT, debt_files }, debtStub(readAll()))
+    assert.deepEqual(labels(calls), ['review:debt.1', 'review:debt.2', 'review:debt.3'])
+    assert.deepEqual(filesIn(calls[1].prompt), debt_files.slice(15, 30).map((f) => f.path))
+    assert.match(calls[1].prompt, /OTHER_CHANGED_FILES:\napps\/accounts\/f0\.py\n/)
+    assert.doesNotMatch(calls[1].prompt.split('OTHER_CHANGED_FILES:')[1], /apps\/tenancy/)
+    assert.equal(result.axes.debt.status, 'ran')
+    assert.equal(result.axes.debt.verdict, 'MINOR DEBT')
+    assert.deepEqual(result.coverage.shards.map((s) => s.name), ['apps/accounts', 'apps/tenancy', 'apps/ui'])
+    assert.equal(result.coverage.read, 40)
+    assert.ok(logs.some((l) => /40 files → 3 shards/.test(l)))
+  })
+
+  test('small neighbouring modules pack into one shard; a flat oversized one is cut into chunks', async () => {
+    const debt_files = [...files('apps/a', 4), ...files('apps/b', 4), ...files('apps/c', 45)]
+    const { result } = await wf.run({ ...DEBT, debt_files }, debtStub(readAll()))
+    assert.deepEqual(result.coverage.shards.map((s) => [s.name, s.files]), [['apps/a +1', 8], ['apps/c#1', 20], ['apps/c#2', 20], ['apps/c#3', 5]])
+  })
+
+  test('the line budget splits too: a module too big splits by subdirectory, and the remainder packs with its neighbour', async () => {
+    const debt_files = [...files('apps/x/models', 5, 400), ...files('apps/x/views', 5, 100)]
+    const { result } = await wf.run({ ...DEBT, debt_files }, debtStub(readAll()))
+    assert.deepEqual(result.coverage.shards.map((s) => [s.name, s.added]), [['apps/x/models#1', 1200], ['apps/x/models#2 +1', 1300]])
+  })
+
+  test('a file under a top-level tests/ directory joins the module of the same name', async () => {
+    const debt_files = [...files('apps/tenancy', 12), ...files('apps/ui', 12), ...files('tests/tenancy', 3)]
+    const { calls } = await wf.run({ ...DEBT, debt_files }, debtStub(readAll()))
+    const tenancy = filesIn(calls[0].prompt)
+    assert.ok(tenancy.includes('tests/tenancy/f0.py'))
+    assert.ok(tenancy.includes('apps/tenancy/f0.py'))
+  })
+
+  test('over the cap: nothing runs, the plan comes back for the caller to ask; max_debt_shards raises the cap', async () => {
+    const debt_files = Array.from({ length: 9 }, (_, i) => files(`apps/m${i}`, 20)).flat()
+    const over = await wf.run({ ...DEBT, debt_files }, debtStub(readAll()))
+    assert.equal(over.calls.length, 0)
+    assert.equal(over.result.stopped, 'debt-shards-over-cap')
+    assert.equal(over.result.debt_plan.length, 9)
+    const raised = await wf.run({ ...DEBT, debt_files, max_debt_shards: 9 }, debtStub(readAll()))
+    assert.equal(raised.calls.filter((c) => c.opts.label.startsWith('review:')).length, 9)
+  })
+
+  test('a shard that leaves over a quarter unread gets one reread of just those files; coverage merges both', async () => {
+    const debt_files = [...files('apps/a', 12), ...files('apps/b', 12)]
+    const handler = (_retry, prompt, opts) => {
+      const mine = filesIn(prompt)
+      if (opts.label === 'review:debt.1') return report([finding({ file: mine[0] })], { verdict: 'MINOR DEBT', coverage: mine.map((file, i) => ({ file, read: i < 4 ? 'read' : 'not read' })) })
+      if (opts.label === 'review:debt.1r') return report([finding({ file: mine[0] })], { verdict: 'SIGNIFICANT DEBT', coverage: mine.slice(0, 6).map((file) => ({ file, read: 'diff-only' })) })
+      return readAll()(_retry, prompt)
+    }
+    const { result, calls } = await wf.run({ ...DEBT, debt_files }, debtStub(handler))
+    const reread = callsFor(calls, 'review:debt.1r')[0]
+    assert.deepEqual(filesIn(reread.prompt), debt_files.slice(4, 12).map((f) => f.path))
+    assert.equal(result.axes.debt.verdict, 'SIGNIFICANT DEBT')
+    assert.deepEqual(result.coverage.not_read, ['apps/a/f10.py', 'apps/a/f11.py'])
+    assert.deepEqual(result.summary.filter((f) => f.id.startsWith('debt-1.')).map((f) => f.id), ['debt-1.1', 'debt-1.2'])
+  })
+
+  test('a quarter or less unread: no reread', async () => {
+    const debt_files = [...files('apps/a', 12), ...files('apps/b', 12)]
+    const handler = (_retry, prompt) => report([], { verdict: 'CLEAN', coverage: filesIn(prompt).map((file, i) => ({ file, read: i < 9 ? 'read' : 'not read' })) })
+    const { calls } = await wf.run({ ...DEBT, debt_files }, debtStub(handler))
+    assert.deepEqual(labels(calls), ['review:debt.1', 'review:debt.2'])
+  })
+
+  test('a failed shard makes the axis partial, is named, and its files count as not read', async () => {
+    const debt_files = [...files('apps/a', 12), ...files('apps/b', 12)]
+    const handler = (_retry, prompt, opts) => (opts.label.startsWith('review:debt.2') ? null : readAll()(_retry, prompt))
+    const { result, calls } = await wf.run({ ...DEBT, debt_files }, debtStub(handler))
+    assert.ok(labels(calls).includes('review:debt.2:retry'))
+    assert.equal(result.axes.debt.status, 'partial')
+    assert.deepEqual(result.axes.debt.failed_shards, ['apps/b'])
+    assert.equal(result.coverage.not_read.length, 12)
+    assert.equal(result.coverage.shards[1].status, 'failed')
+  })
+
+  test('a file the ledger never mentions counts as not read', async () => {
+    const debt_files = [...files('apps/a', 12), ...files('apps/b', 12)]
+    const handler = (_retry, prompt) => report([], { verdict: 'CLEAN', coverage: filesIn(prompt).slice(1).map((file) => ({ file, read: 'read' })) })
+    const { result } = await wf.run({ ...DEBT, debt_files }, debtStub(handler))
+    assert.deepEqual(result.coverage.not_read, ['apps/a/f0.py', 'apps/b/f0.py'])
+  })
+
+  test('delta rounds never shard, even with debt_files', async () => {
+    const debt_files = [...files('apps/a', 15), ...files('apps/b', 15)]
+    const review = { debt: report([], { verdict: 'CLEAN', coverage: [{ file: 'apps/a/f0.py', read: 'read' }] }) }
+    const { result, calls } = await wf.run({ ...DEBT, debt_files, delta: true }, stub({ review }))
+    assert.deepEqual(labels(calls), ['review:debt'])
+    assert.equal(result.coverage.files, 1)
+    assert.deepEqual(result.coverage.not_read, [])
+  })
+
+  test('a shard cannot downgrade or claim a file outside its own FILES', async () => {
+    const debt_files = [...files('apps/a', 15), ...files('apps/b', 15)]
+    const handler = (_retry, prompt) => {
+      const own = filesIn(prompt)
+      const extra = own[0].startsWith('apps/b') ? [{ file: 'apps/a/f0.py', read: 'not read' }] : []
+      return report([], { verdict: 'MINOR DEBT', coverage: [...own.map((file) => ({ file, read: 'read' })), ...extra] })
+    }
+    const { result } = await wf.run({ ...DEBT, debt_files }, debtStub(handler))
+    assert.deepEqual(result.coverage.not_read, [])
+    assert.equal(result.coverage.read, 30)
+  })
+
+  test('other axes run unsharded beside the debt shards', async () => {
+    const debt_files = [...files('apps/a', 15), ...files('apps/b', 15)]
+    const { result, calls } = await wf.run({ ...ARGS, debt_files }, debtStub(readAll()))
+    assert.deepEqual(labels(calls).filter((l) => l.startsWith('review:')), ['review:defect', 'review:debt.1', 'review:debt.2'])
+    assert.equal(result.axes.defect.status, 'ran')
   })
 })
 

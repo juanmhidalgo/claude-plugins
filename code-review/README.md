@@ -10,6 +10,7 @@ Comprehensive code review workflow for Claude Code: branch reviews, PR feedback 
 | `/code-review:pr <PR> [level] [--pane]` | **Multi-agent PR review**, reported in session — never posts to GitHub |
 | `/code-review:branch [base] [level] [--pane]` | Review current branch vs base, in a reviewer that has not seen this conversation |
 | `/code-review:staged [level] [--pane]` | Review staged changes, in a reviewer that has not seen this conversation |
+| `/code-review:tech-debt [staged\|base] [--report-only]` | Debt a change introduces: sharded review with per-file coverage, verified findings, fix the ones you approve |
 | `/code-review:coverage-gate [base]` | Check coverage against CI thresholds locally before push |
 | `/code-review:receive <report\|path>` | Process review feedback from another session with verification |
 | `/code-review:triage PR#` | Triage AI feedback (Copilot, Gemini) with skeptical verification |
@@ -92,8 +93,13 @@ reviewer and one opus `finding-verifier` per finding, returned as structured
 data with a compact `summary` first. `:staged-pipeline` and `:pr` run it at every
 level, since they always verify; `:pr` runs its own dimensions (bug scan,
 CLAUDE.md, code comments, git history, past PR comments) as the workflow's PR
-axes. `/feature-dev:harden` and `/github-issues:work` run the same workflow, with
-the tech-debt axis and its fix mode. Inside a workflow the reviewers' `Bash(git …)`
+axes. `/feature-dev:harden`, `/github-issues:work` and `:tech-debt` (debt axis only)
+run the same workflow through the shared review loop, with its fix mode. Given
+`debt_files` (the change's `git diff --numstat`, generated files left out), the
+debt axis splits a change over 20 files or 1,500 added lines into shards by
+module, one reviewer each, and returns `coverage` computed from each reviewer's
+per-file ledger; a shard that left over a quarter of its files unread is re-run
+once on those files. Inside a workflow the reviewers' `Bash(git …)`
 restrictions were not enforced in testing, so every caller hashes the tree
 (`scripts/tree-hash.sh`) before and after a run and stops if it changed. Requires
 workflows enabled; without them the commands fall back to their Agent dispatch.
@@ -177,7 +183,7 @@ conversation.
 
 | Command | Mode | What comes back |
 |---------|------|-----------------|
-| `:branch`, `:staged`, `:pr`, `:tech-debt` | collect: sibling pane, this checkout | The report, presented without a second verification |
+| `:branch`, `:staged`, `:pr` | collect: sibling pane, this checkout | The report, presented without a second verification |
 | `:pipeline <PR>` | worktree: a Herdr worktree on the PR branch | The Phase 8 report; the commits were pushed from the worktree |
 | `:staged-pipeline` | worktree: at `HEAD` carrying the staged diff | The report, and the fixes as a patch applied with `git apply --index --3way` |
 

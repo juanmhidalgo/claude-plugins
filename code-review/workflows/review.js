@@ -29,6 +29,14 @@ export const meta = {
 //                 axis reads that instead of the delta. Omitted → the spec axis is skipped
 //   known_spec:   delta only — spec findings from earlier rounds, one line each with what
 //                 happened to them ("spec-2 fixed: …", "spec-3 declined: …")
+//   debt_files:   'debt' axis only — the reviewable changed files as [{ path, added }] (added
+//                 lines from git diff --numstat, generated files already left out). Above
+//                 DEBT_SHARD the axis is split into shards by module, one reviewer each, and
+//                 the result's `coverage` is checked against this list. Omitted → one reviewer
+//                 and coverage as the reviewer reported it
+//   max_debt_shards: 'debt' axis only — the most shards to run (default DEBT_MAX_SHARDS). A plan
+//                 over it returns { stopped: 'debt-shards-over-cap', debt_plan } before any
+//                 agent runs, so the caller can ask and relaunch with a higher cap
 //   findings:     fix mode only — the approved findings, as returned by review mode. A caller
 //                 with findings from another source (the pipeline's triage verdicts) passes the
 //                 same shape with `id`, `severity`, `file`, `line`, `title`, `description` and
@@ -68,6 +76,23 @@ const REVIEW = {
     dropped: { type: 'array', items: { type: 'string' } },
   },
   required: ['completed', 'summary', 'findings', 'refused', 'dropped'],
+}
+
+// The debt reviewer accounts for every file in its scope. In testing a single
+// reviewer handed 93 files read three and gave a verdict for the branch; the gap
+// showed only because it said so in prose.
+const COVERAGE = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { file: { type: 'string' }, read: { type: 'string', enum: ['read', 'diff-only', 'not read'] } },
+    required: ['file', 'read'],
+  },
+}
+const DEBT_REVIEW = {
+  ...REVIEW,
+  properties: { ...REVIEW.properties, coverage: COVERAGE },
+  required: [...REVIEW.required, 'coverage'],
 }
 
 const VERDICT = {
@@ -125,8 +150,10 @@ Report a known one again only if it is marked fixed and the code still does not 
   {
     key: 'debt',
     agentType: 'code-review:tech-debt-reviewer',
-    prompt: (_a, scope) => `SCOPE: ${scope}\n${COLLECT}
-Put your overall verdict (CLEAN | MINOR DEBT | SIGNIFICANT DEBT | BLOCKING DEBT) in \`verdict\`. Map each item onto the schema: failure_scenario = its Consequence; severity from its priority (BLOCKING → CRITICAL, SIGNIFICANT → HIGH, minor → MEDIUM or LOW).`,
+    schema: DEBT_REVIEW,
+    prompt: (_a, scope, shard) => `SCOPE: ${scope}\n${shard ? `FILES:\n${shard.files.join('\n')}\nOTHER_CHANGED_FILES:\n${shard.others.join('\n') || 'none'}\n` : ''}${COLLECT}
+Put your overall verdict (CLEAN | MINOR DEBT | SIGNIFICANT DEBT | BLOCKING DEBT) in \`verdict\`. Map each item onto the schema: failure_scenario = its Consequence; severity from its priority (BLOCKING → CRITICAL, SIGNIFICANT → HIGH, minor → MEDIUM or LOW).
+Fill \`coverage\` with one entry for every file in your scope${shard ? ' (every file in FILES)' : ''}: \`read\`, \`diff-only\` or \`not read\`.`,
   },
   // PR dimensions: run only when named in `axes`, never by default. Each one reads a
   // different source, and none sees the others' findings.
@@ -148,13 +175,159 @@ Put your overall verdict (CLEAN | MINOR DEBT | SIGNIFICANT DEBT | BLOCKING DEBT)
 // reviewed and must not read as a clean axis. In testing a reviewer's output was
 // cut off by an API refusal and its retry submitted an empty report: without
 // `completed`, that looked like an axis with no findings.
-async function runAxis(axis, scope, phaseTitle) {
-  const opts = { label: `review:${axis.key}`, phase: phaseTitle, schema: REVIEW, agentType: axis.agentType }
+async function runOnce(axis, scope, phaseTitle, label, shard) {
+  const opts = { label, phase: phaseTitle, schema: axis.schema || REVIEW, agentType: axis.agentType }
   for (let attempt = 0; attempt < 2; attempt++) {
-    const report = await agent(axis.prompt(args, scope), attempt ? { ...opts, label: `review:${axis.key}:retry` } : opts)
-    if (report && report.completed) return { key: axis.key, status: 'ran', report }
+    const report = await agent(axis.prompt(args, scope, shard), attempt ? { ...opts, label: `${label}:retry` } : opts)
+    if (report && report.completed) return report
   }
-  return { key: axis.key, status: 'failed', report: null }
+  return null
+}
+
+// A unit is one reviewer's share of an axis: the whole axis, or one debt shard.
+async function runAxis(unit, scope, phaseTitle) {
+  const { axis, shard } = unit
+  const base = { key: unit.key, axisKey: axis.key, shard }
+  const report = await runOnce(axis, scope, phaseTitle, `review:${unit.key}`, shard)
+  if (!report) return { ...base, status: 'failed', report: null }
+  if (!shard) return { ...base, status: 'ran', report }
+  // A shard that left more than a quarter of its files unread gets one more
+  // reviewer for just those files. What is still unread after it is reported.
+  const unread = unreadFiles(shard.files, report.coverage)
+  if (unread.length <= shard.files.length * DEBT_REREAD_UNREAD) return { ...base, status: 'ran', report }
+  const others = [...shard.others, ...shard.files.filter((f) => !unread.includes(f))]
+  const again = await runOnce(axis, scope, phaseTitle, `review:${unit.key}r`, { ...shard, files: unread, others })
+  return { ...base, status: 'ran', report: again ? mergeReread(report, again) : report }
+}
+
+// --- Debt shards -----------------------------------------------------------
+// Sizes one tech-debt-reviewer covers in full. Measured from the other side: one
+// reviewer handed 93 files (+8.3k) read three, one handed 128 (+10.8k) skipped
+// about twenty templates and the task wiring.
+const DEBT_SHARD = { files: 20, lines: 1500 }
+const DEBT_MAX_SHARDS = 8
+// Largest share of a shard's files that may stay unread before a re-read runs.
+const DEBT_REREAD_UNREAD = 0.25
+const TEST_DIRS = new Set(['tests', 'test', '__tests__', 'spec', 'specs'])
+const DEBT_VERDICTS = ['CLEAN', 'MINOR DEBT', 'SIGNIFICANT DEBT', 'BLOCKING DEBT']
+
+const dirsOf = (path) => path.split('/').slice(0, -1)
+const linesOf = (files) => files.reduce((n, f) => n + (Number(f.added) || 0), 0)
+const fits = (files) => files.length <= DEBT_SHARD.files && linesOf(files) <= DEBT_SHARD.lines
+
+// A file's module: its first two directories. A file under a top-level test
+// directory (tests/tenancy/…) joins the module whose last directory has the same
+// name (apps/tenancy), so a test gap is reviewed next to the code it should cover.
+function moduleKeys(files) {
+  const codeKeys = [...new Set(files.filter((f) => !TEST_DIRS.has(dirsOf(f.path)[0])).map((f) => dirsOf(f.path).slice(0, 2).join('/') || '.'))]
+  return files.map((f) => {
+    const dirs = dirsOf(f.path)
+    if (TEST_DIRS.has(dirs[0]) && dirs.length > 1) {
+      const owner = codeKeys.find((k) => k.split('/').pop() === dirs[1])
+      if (owner) return owner
+    }
+    return dirs.slice(0, 2).join('/') || '.'
+  })
+}
+
+function groupBy(files, keyOf) {
+  const groups = new Map()
+  files.forEach((f, i) => {
+    const k = keyOf(f, i)
+    if (!groups.has(k)) groups.set(k, [])
+    groups.get(k).push(f)
+  })
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, members]) => ({ key, files: members }))
+}
+
+// A module too big for one reviewer splits by one more directory level; one
+// that cannot split further (a flat directory) is cut into consecutive chunks.
+function splitGroup(group, depth) {
+  if (fits(group.files)) return [group]
+  const deeper = groupBy(group.files, (f) => dirsOf(f.path).slice(0, depth).join('/') || '.')
+  if (deeper.length > 1) return deeper.flatMap((g) => splitGroup(g, depth + 1))
+  if (group.files.some((f) => dirsOf(f.path).length > depth)) return splitGroup(group, depth + 1)
+  const chunks = []
+  let cur = []
+  for (const f of group.files) {
+    if (cur.length && !fits([...cur, f])) { chunks.push(cur); cur = [] }
+    cur.push(f)
+  }
+  if (cur.length) chunks.push(cur)
+  return chunks.map((files, i) => ({ key: `${group.key}#${i + 1}`, files }))
+}
+
+// null when one reviewer covers the whole set.
+function planDebtShards(files) {
+  if (fits(files)) return null
+  const keys = moduleKeys(files)
+  const groups = groupBy(files, (_f, i) => keys[i]).flatMap((g) => splitGroup(g, 3))
+  // Consecutive packing keeps neighbouring modules (sorted by path) together.
+  const packed = []
+  for (const g of groups) {
+    const last = packed[packed.length - 1]
+    if (last && fits([...last.files, ...g.files])) { last.keys.push(g.key); last.files.push(...g.files) } else packed.push({ keys: [g.key], files: [...g.files] })
+  }
+  const all = files.map((f) => f.path)
+  return packed.map((s, i) => {
+    const mine = s.files.map((f) => f.path)
+    return {
+      index: i,
+      name: s.keys.length > 1 ? `${s.keys[0]} +${s.keys.length - 1}` : s.keys[0],
+      files: mine,
+      added: linesOf(s.files),
+      others: all.filter((p) => !mine.includes(p)),
+    }
+  })
+}
+
+function unreadFiles(files, coverage) {
+  const read = new Set((coverage || []).filter((c) => c.read !== 'not read').map((c) => c.file))
+  return files.filter((f) => !read.has(f))
+}
+
+function mergeReread(first, again) {
+  const ledger = new Map((first.coverage || []).map((c) => [c.file, c]))
+  for (const c of again.coverage || []) if (c.read !== 'not read' || !ledger.has(c.file)) ledger.set(c.file, c)
+  return {
+    ...first,
+    summary: `${first.summary}\n${again.summary}`,
+    verdict: worstVerdict([first.verdict, again.verdict]),
+    findings: [...first.findings, ...again.findings],
+    refused: [...first.refused, ...again.refused],
+    dropped: [...first.dropped, ...again.dropped],
+    coverage: [...ledger.values()],
+  }
+}
+
+function worstVerdict(verdicts) {
+  const known = verdicts.map((v) => DEBT_VERDICTS.indexOf(v)).filter((i) => i >= 0)
+  return known.length ? DEBT_VERDICTS[Math.max(...known)] : verdicts.find(Boolean) || ''
+}
+
+// Coverage is computed here, from the ledgers, never from a reviewer's prose. A
+// file the caller listed and no ledger mentions counts as not read on the first
+// round; a delta round counts only what the ledger lists.
+function debtCoverage(debtRuns, plan, delta) {
+  const ledger = new Map()
+  const rank = (s) => ['not read', 'diff-only', 'read'].indexOf(s)
+  for (const r of debtRuns) {
+    const own = r.shard ? new Set(r.shard.files.map((f) => (typeof f === 'string' ? f : f.path))) : null
+    for (const c of (r.report && r.report.coverage) || []) {
+      if (own && !own.has(c.file)) continue
+      if (!ledger.has(c.file) || rank(c.read) > rank(ledger.get(c.file))) ledger.set(c.file, c.read)
+    }
+  }
+  const expected = args.debt_files && !delta ? args.debt_files.map((f) => f.path) : [...ledger.keys()]
+  if (!expected.length) return null
+  const state = (p) => ledger.get(p) || 'not read'
+  return {
+    files: expected.length,
+    read: expected.filter((p) => state(p) === 'read').length,
+    diff_only: expected.filter((p) => state(p) === 'diff-only').length,
+    not_read: expected.filter((p) => state(p) === 'not read'),
+    shards: plan ? plan.map((s) => ({ name: s.name, files: s.files.length, added: s.added, status: (debtRuns.find((r) => r.shard && r.shard.index === s.index) || { status: 'failed' }).status })) : [],
+  }
 }
 
 // Empty optional fields are left out rather than rendered as "Failure scenario: ":
@@ -198,15 +371,29 @@ async function review(scope, delta) {
   const wanted = args.axes || AXES.filter((a) => !a.pr).map((a) => a.key)
   const axes = AXES.filter((a) => wanted.includes(a.key) && (!a.when || a.when(args)) && !(a.pr && !args.pr) && !(delta && a.key === 'spec' && !args.spec_scope))
   const scopeOf = (key) => (delta && key === 'spec' ? args.spec_scope : scope)
+  // The debt axis splits into shards only on the first round: a delta is small,
+  // and its files are not the ones debt_files lists.
+  const debtAxis = axes.find((a) => a.key === 'debt')
+  const plan = debtAxis && !delta && args.debt_files ? planDebtShards(args.debt_files) : null
+  const cap = args.max_debt_shards || DEBT_MAX_SHARDS
+  if (plan && plan.length > cap) {
+    log(`debt plan has ${plan.length} shards, over the cap of ${cap}: nothing ran`)
+    return { scope, stopped: 'debt-shards-over-cap', debt_plan: plan.map((s) => ({ name: s.name, files: s.files.length, added: s.added })) }
+  }
+  if (plan) log(`debt: ${args.debt_files.length} files → ${plan.length} shards`)
+  const units = axes.flatMap((a) => (a === debtAxis && plan
+    ? plan.map((shard) => ({ key: `debt.${shard.index + 1}`, axis: a, shard }))
+    : [{ key: a.key, axis: a }]))
   // Pipeline, not a barrier: an axis's findings go to their verifiers as soon as
   // that axis reports, while the slower reviewers are still running. No step
   // needs every axis at once, since there is no cross-axis dedupe.
   const ran = await pipeline(
-    axes,
-    (a) => runAxis(a, scopeOf(a.key), 'Review'),
+    units,
+    (u) => runAxis(u, scopeOf(u.axis.key), 'Review'),
     async (r) => {
       if (!r.report) return { ...r, verified: [], listed: [] }
-      const raw = r.report.findings.map((f, i) => ({ ...f, axis: r.key, id: `${r.key}-${i + 1}${delta ? 'd' : ''}` }))
+      const idBase = r.shard ? `debt-${r.shard.index + 1}.` : `${r.axisKey}-`
+      const raw = r.report.findings.map((f, i) => ({ ...f, axis: r.axisKey, id: `${idBase}${i + 1}${delta ? 'd' : ''}` }))
       // Nits and pre-existing findings are listed, not verified: they do not block
       // this change, and a verifier costs about as much as the review that found them.
       const toVerify = raw.filter((f) => !f.labels.length)
@@ -222,11 +409,25 @@ async function review(scope, delta) {
   const listed = []
   const refused = []
   const dropped = []
-  for (const r of ran.filter(Boolean)) {
+  // A pipeline item that threw comes back null; rebuild it as a failed unit so a
+  // lost shard still counts against coverage and the axis status.
+  const results = units.map((u, i) => ran[i] || { key: u.key, axisKey: u.axis.key, shard: u.shard, status: 'failed', report: null, verified: [], listed: [] })
+  for (const r of results.filter((x) => !x.shard)) {
     status[r.key].status = r.status
     if (!r.report) continue
     status[r.key].summary = r.report.summary
     status[r.key].verdict = r.report.verdict || ''
+  }
+  const debtRuns = results.filter((r) => r.axisKey === 'debt')
+  if (plan) {
+    const ok = debtRuns.filter((r) => r.report)
+    status.debt.status = ok.length === debtRuns.length ? 'ran' : ok.length ? 'partial' : 'failed'
+    status.debt.summary = ok.map((r) => `[${r.shard.name}] ${r.report.summary}`).join('\n')
+    status.debt.verdict = worstVerdict(ok.map((r) => r.report.verdict))
+    status.debt.failed_shards = debtRuns.filter((r) => !r.report).map((r) => r.shard.name)
+  }
+  for (const r of results) {
+    if (!r.report) continue
     refused.push(...r.report.refused.map((t) => `${r.key}: ${t}`))
     dropped.push(...r.report.dropped.map((t) => `${r.key}: ${t}`))
     verified.push(...r.verified)
@@ -247,7 +448,10 @@ async function review(scope, delta) {
   // PR dimensions appear only when requested, so a branch review's `axes` stays as it was.
   const axesOut = Object.fromEntries(AXES.filter((a) => !a.pr || wanted.includes(a.key)).map((a) => [a.key, status[a.key]]))
 
-  return { scope, axes: axesOut, summary, findings: verified, listed, refused, dropped }
+  // Coverage sits next to the axes, before the findings: it says how far the
+  // debt verdict reaches, and a long result reaches the caller cut off at the end.
+  const coverage = debtAxis ? debtCoverage(debtRuns, plan, delta) : null
+  return { scope, axes: axesOut, coverage, summary, findings: verified, listed, refused, dropped }
 }
 
 async function fix() {
