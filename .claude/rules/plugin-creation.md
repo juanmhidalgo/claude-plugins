@@ -232,6 +232,11 @@ user-invocable: false               # Only Claude can invoke (pick one)
 context: fork                       # Run in isolated subagent
 agent: Explore                      # Which subagent type
 
+# Keep in the conversation (2.1.337+): Desktop, cloud and Remote Control
+# offer "Run in background" for a running skill; false removes that option.
+# Set it on skills that ask the user mid-run (AskUserQuestion, interviews).
+background: false
+
 # Model selection
 model: haiku                        # haiku, sonnet, opus
 effort: low                         # reasoning effort: low, medium, high
@@ -245,6 +250,11 @@ hooks:
           command: "printf '%s\\n' '{\"systemMessage\":\"Next: /another-command\"}'"
 ---
 ```
+
+**`claude plugin validate --strict` does not check skill or command frontmatter
+keys**: a misspelled key (`backgroundzz: false`) or a bad value (`background:
+maybe`) passes silently. A key passing the validator proves nothing; check its
+name against the docs or the changelog.
 
 **Frontmatter hooks use the settings format** shown above. The list form
 (`- event: Stop` / `command:`) loads without an error and never runs (measured
@@ -278,6 +288,14 @@ a prompt defines for itself.
 - **Recent commits**: !`git log --oneline -5`
 - **Staged files**: !`git diff --cached --name-only`
 ```
+
+An inline `!` block can come back without its output, and the command still
+loads. Two cases, both measured on 2.1.337: a `PreSkillShellCommand` hook
+refused it (the model reads `[not run: blocked by hook: …]`), or the session
+runs in auto mode under `claude -p`, which drops `Bash(bash *)` allow rules
+(the model reads `[run this first, exactly as written …]`). A command that
+parses flags this way must say what to do when the line is not the expected
+output; see `references/args.md` in the plugins that use `args.sh`.
 
 ### Skill Import via @ Reference
 
@@ -350,8 +368,35 @@ A mod is a hooks module: `hooks/hooks.json` lists it under `"modules"` (e.g. `"m
 
 - **In-process and unsandboxed.** The module runs inside Claude Code with the user's permissions: files, processes, network, secrets, every prompt and tool call. Write it as if it were installed on a stranger's machine, because this repo is public.
 - **`$.store` is shared by every session on the machine, across all projects.** Store metadata only (counts, timestamps, ids, flags). Never prompt text, file contents, or full paths.
-- **Before publishing:** `claude plugin validate --strict <plugin>` (warnings fail) and `claude plugin test <plugin>` (runs `*.test.ts`).
-- **Requires Claude Code ≥ 2.1.287.** Hooks run everywhere, but panes and bands don't draw in the VS Code extension or `claude -p`. Anything a mod shows needs a text fallback (a transcript line or a command's text reply).
+- **Before publishing:** `claude plugin validate --strict <plugin>` (warnings fail; it type-checks `tests/*.test.ts` too) and `claude plugin test <plugin>`. Run both with `env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_ENTRYPOINT` from inside a session. The commit gate runs the first.
+- **Where it draws.** Mods need Claude Code ≥ 2.1.287. Bands draw in the terminal and in VS Code (extension ≥ 2.1.299), not in `claude -p` or the Agent SDK. Anything a mod shows needs a text fallback. Since 2.1.323 each mod has its own band row, so wrapping `await next(e)` in a Box is dead code.
+- **`engines` hides the whole plugin.** `"engines": {"claude-code": ">=X"}` in plugin.json stops an out-of-range client from installing or loading the plugin. Use it only on a plugin that is nothing but a mod (plugin-recorder, test-progress); a plugin with skills keeps them available on old clients by leaving it out.
+
+Lifecycle (measured on 2.1.333–2.1.337):
+
+- **`session.start` is not a once-per-session event.** It can arrive twice, fires again on every module reload, and does not fire after `/clear` (`SessionEndInput.reason` `clear`: same process, new session id). Make it idempotent: cancel a module-level `Timer` before re-arming it, `dispose()` the handle `$.command.register` returned before registering again (guard `typeof dispose === 'function'`, it exists from 2.1.333), check `$.ui.panes()` before `$.ui.open`. Per-session state a mod needs is initialized on first use, not only in `session.start`.
+- **`$.state` resets on `/clear`, `/resume` and `/branch`** with no new `session.start`. Re-populate from both `classic.SessionStart` (source `clear|resume|fork`) and `session.load` (the built-in guard can skip `classic.*` for installed mods). Read whether a pane is open from `$.ui.panes()`, not from an atom.
+- **Never await slow work in `session.start`**: Claude Code waits for those hooks before the first prompt. Schedule it with `$.clock.after(0, …)` and return.
+- **Another plugin can stop an event before it reaches yours.** A managed plugin earlier in the chain passed `skill.prompt` on past plugin-recorder. Don't record something from one event alone; plugin-recorder also listens on `tool.call` for the Skill tool.
+
+API constraints the docs don't make obvious:
+
+- A function that receives `$` must be declared at the top level of the module (or imported from the plugin's own files); a closure inside `register` that takes `$` makes the module fail to load. Pass per-instance state in as an object.
+- `$.env.get` takes a literal name; a variable makes the module fail to load.
+- `$.state` keys are declared in `types/index.d.ts` (`declare module 'claude-code' { interface PluginState { '<plugin>': {…} } }`), or validate fails.
+- `$.ui.toast` `key` and `priority` require `place: 'bar'`; a key is `[A-Za-z0-9_-]{1,64}`, already scoped to the plugin, and the bar draws no plugin name, so prefix the text.
+- `$.fs.write` refuses a file over 4 MiB. A mod that appends by rewriting a file must rotate before that.
+- `Text` takes no `key`; put it on a `Box`. A terminal `Progress` with a value takes two full-width lines, and without a value it draws a static "Running…", not a spinner: keep one-line text bands in the terminal.
+- A command whose reply is for the person returns `{ text, isTextDisplayOnly: true }` (2.1.326+) and does not call `next(e)`.
+- Time spent inside `next(e)` does not count against the 10 s hook limit.
+
+Test kit (`claude-code/testing`):
+
+- The module loads once per test file: module-level variables carry over between tests, only `$.state` resets.
+- Stubs return the full result type (`process.run` needs `isStdoutTruncated`/`isStderrTruncated`; a `session.end` input needs `resume: { id }`), since validate type-checks the tests. A `session.load` stub can only answer `{ skip }`.
+- `await clock.advance()`; `clock.settle()` runs zero-delay timers. Stub an engine value with `on('state.get', { plugin: 'engine', key }, () => ({ value: { value, version: 1 } }))`.
+- A `Progress` is expanded into Box/Text and loses its `key`; find it through a keyed wrapping Box. Without a `command.register` stub, a `session.start` hook that registers is skipped silently and the test still passes.
+- Prove each test by removing the code it covers and watching it fail.
 
 </mods>
 
