@@ -82,7 +82,6 @@ function world(on: On, w: World): void {
   // Only core answers `{ id }` (the kit refuses one from a stub), so the swap
   // answers as vetoed; the mod lists again either way.
   on('session.load', () => ({ skip: 'test kit' }))
-  on('classic.SessionStart', () => ({}) as never)
   on('turn.complete', () => ({ text: '' }))
   on('fs.exists', () => ({ value: w.hasStore !== false }))
   on('ui.panes', () => ({
@@ -562,7 +561,7 @@ describe('session lifecycle', () => {
     world(on, w)
     await $.session.start({ cwd: ROOT, surface: null, isInteractive: false })
     await w.clock!.settle()
-    await $.classic.SessionStart({ source: 'resume' } as never)
+    await $.session.load({ id: 'other' } as never)
     await w.clock!.settle()
     expect(w.runs).toEqual([])
     expect(w.opens).toEqual([])
@@ -600,7 +599,6 @@ describe('session lifecycle', () => {
     w.panes = { features: true }
     world(on, w)
     await $.session.load({ messages: [] } as never)
-    await $.classic.SessionStart({ source: 'clear' } as never)
     await w.clock!.settle()
     expect(w.runs).toHaveLength(1)
     expect(w.opens).toEqual([])
@@ -613,7 +611,7 @@ describe('session lifecycle', () => {
     expect(await band.find({ type: 'Button' })).toBeUndefined()
   })
 
-  test('session.load alone repopulates (the guard can skip classic.* hooks)', async ($, on) => {
+  test('after /resume session.load repopulates without opening the pane', async ($, on) => {
     const w = threeFeatures()
     w.isPlaced = false
     world(on, w)
@@ -624,15 +622,6 @@ describe('session lifecycle', () => {
     expect(w.opens).toEqual([])
     const band = await $.ui.mount(BAND)
     expect(String((await band.find({ type: 'Button' }))?.props?.label)).toBe('1 need review · Features')
-  })
-
-  test('classic.SessionStart at startup or after compaction lists nothing', async ($, on) => {
-    const w = threeFeatures()
-    world(on, w)
-    await $.classic.SessionStart({ source: 'startup' } as never)
-    await $.classic.SessionStart({ source: 'compact' } as never)
-    await w.clock!.settle()
-    expect(w.runs).toEqual([])
   })
 
   test('turn.complete runs no list in a repository without .feature-dev', async ($, on) => {

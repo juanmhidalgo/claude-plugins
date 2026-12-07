@@ -197,18 +197,13 @@ export const register: Register = (on, options) => {
 
   // /clear, /resume and /branch reset every `$.state` value to its default and
   // session.start does not fire again. List again so the pane and the band are
-  // not left empty; a pane the person closed is not reopened. Both events are
-  // hooked: where the built-in guard loads, a classic.* hook of an installed
-  // mod does not run, and session.load needs 2.1.333.
+  // not left empty; a pane the person closed is not reopened. session.load
+  // covers all three (measured live on 2.1.337). classic.SessionStart is not
+  // hooked: a managed plugin earlier in the chain can pass it on past this mod,
+  // and Claude Code then shows a "hook was skipped" notice in every session.
   // Lists after a vetoed swap too: the list is unchanged then, and the test kit
   // cannot answer the `{ id }` that only core gives.
   on('session.load', async ($, e, next) => {
-    const result = await next(e)
-    if (isInteractive !== false) schedule($, startup, false)
-    return result
-  })
-
-  on('classic.SessionStart', { source: ['clear', 'resume', 'fork'] }, async ($, e, next) => {
     const result = await next(e)
     if (isInteractive !== false) schedule($, startup, false)
     return result

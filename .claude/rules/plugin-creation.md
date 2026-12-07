@@ -375,9 +375,10 @@ A mod is a hooks module: `hooks/hooks.json` lists it under `"modules"` (e.g. `"m
 Lifecycle (measured on 2.1.333–2.1.337):
 
 - **`session.start` is not a once-per-session event.** It can arrive twice, fires again on every module reload, and does not fire after `/clear` (`SessionEndInput.reason` `clear`: same process, new session id). Make it idempotent: cancel a module-level `Timer` before re-arming it, `dispose()` the handle `$.command.register` returned before registering again (guard `typeof dispose === 'function'`, it exists from 2.1.333), check `$.ui.panes()` before `$.ui.open`. Per-session state a mod needs is initialized on first use, not only in `session.start`.
-- **`$.state` resets on `/clear`, `/resume` and `/branch`** with no new `session.start`. Re-populate from both `classic.SessionStart` (source `clear|resume|fork`) and `session.load` (the built-in guard can skip `classic.*` for installed mods). Read whether a pane is open from `$.ui.panes()`, not from an atom.
+- **`$.state` resets on `/clear`, `/resume` and `/branch`** with no new `session.start`. Re-populate from `session.load`, which fires after all three (measured live on 2.1.337); don't also hook `classic.SessionStart` (see below). Read whether a pane is open from `$.ui.panes()`, not from an atom.
 - **Never await slow work in `session.start`**: Claude Code waits for those hooks before the first prompt. Schedule it with `$.clock.after(0, …)` and return.
 - **Another plugin can stop an event before it reaches yours.** A managed plugin earlier in the chain passed `skill.prompt` on past plugin-recorder. Don't record something from one event alone; plugin-recorder also listens on `tool.call` for the Skill tool.
+  Seen consumed on 2.1.337 by `cc-plugin-sec-default`: `classic.SessionStart` and `skill.prompt` (no other event our six mods hook). Each hook on them prints `<plugin>: its <event> hook was skipped` in every session (and on every skill load), so hook the covering event instead (`session.load`; `command.run` + `tool.call {tool:'Skill'}`) unless the consumed one carries something nothing else does (per cc.d.ts, `skill.prompt` is the only event for a skill preloaded by an agent's `skills:`; not measured).
 
 API constraints the docs don't make obvious:
 

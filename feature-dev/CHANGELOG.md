@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.1 (2026-12-07)
+
+### Changed
+- **The Features pane no longer hooks `classic.SessionStart`**; it lists again after `/clear`, `/resume` and `/branch` from `session.load` alone. Measured live on Claude Code 2.1.337: `session.load` fires after all three and the pane shows features created since, while a managed plugin earlier in the chain passed `classic.SessionStart` on past this mod, so it never ran and Claude Code showed `feature-dev: its classic.SessionStart hook was skipped` in every session. On Claude Code before 2.1.333 (no `session.load`) the pane is no longer refreshed after those commands; the next turn refreshes it.
+
 ## 3.3.0 (2026-12-07)
 
 ### Shared files
