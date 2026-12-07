@@ -38,9 +38,17 @@ If you were dispatched as a subagent to execute a specific task, skip this comma
 - **Repository**: !`git remote get-url origin`
 - **Current branch**: !`git branch --show-current`
 - **Arguments**: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/args.sh" '$ARGUMENTS'`
+- **All arguments**: $ARGUMENTS
 - **Feature store**: each feature lives in `.feature-dev/features/<slug>/`, managed by `${CLAUDE_PLUGIN_ROOT}/scripts/features.py` (pass `--root <repo root>`). Layout: [artifact-locations.md](../skills/spec-driven-development/references/artifact-locations.md).
 
 ## Phase 0: Resolve the Spec File
+
+If the **Arguments** line is not a JSON object (it reads `[not run: ...]`,
+`[run this first ...]` or a shell error), do not run args.sh by hand. Read
+**All arguments** with the same rules: `--pane`/`--no-pane` (`--no-pane`
+wins), everything else positional, in order. Tell the user that the flags were
+read without args.sh, and ask when you cannot tell whether a pane flag was
+given instead of running here.
 
 The spec argument is `positional[0]` from the Arguments JSON in Context (none:
 auto-discover). `pane` is the Herdr flag: `true` opens a pane, `false` or

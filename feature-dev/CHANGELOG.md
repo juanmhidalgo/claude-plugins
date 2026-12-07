@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.2 (2026-12-07)
+
+### Fixed
+- `harden`, `plan-review`, `spec-review`, `spec` and `tdd`: when the **Arguments** line is not a JSON object (a `PreSkillShellCommand` hook refused the inline `args.sh` block, it was not approved, or a single quote in the input broke it), they no longer drop the flags silently: they read the raw **All arguments** line with args.sh's rules, tell the user the flags were read without it, and ask when they cannot tell whether a flag was given instead of using the default. Fallback from `references/args.md`. `tdd` reads its existing **Feature spec** line; the others gain an **All arguments** line. `spec` and `tdd` used to cover only the shell error.
+
 ## 3.3.1 (2026-12-07)
 
 ### Changed

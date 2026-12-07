@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.18.1] - 2026-12-07
+
+### Fixed
+
+- `adversarial-doc-review`: when the **Arguments** line is not a JSON object (a `PreSkillShellCommand` hook refused the inline `args.sh` block, it was not approved, or a single quote in the input broke it), it no longer drops `--pane`/`--no-pane` silently: it read the raw **All arguments** line with args.sh's rules, tells the user the flags were read without it, and asks when it cannot tell whether a flag was given instead of using the default. Fallback from `references/args.md`. Adds the **All arguments** line.
+
 ## [2.18.0] - 2026-12-07
 
 ### Shared files

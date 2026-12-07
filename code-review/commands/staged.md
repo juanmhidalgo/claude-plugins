@@ -50,6 +50,14 @@ parse the raw arguments yourself. `spec` is `null` when none was given, and
 This command takes no positional argument: anything in `positional` is a typo
 to mention, not a level.
 
+If the **Arguments** line is not a JSON object (it reads `[not run: ...]`,
+`[run this first ...]` or a shell error), do not run args.sh by hand. Read
+**All arguments** with the same rules: `--pane`/`--no-pane` (`--no-pane`
+wins), `--spec X` or `--spec=X`, the first of `low|medium|high|max` as the
+effort, everything else positional. Tell the user that the flags were read
+without args.sh, and ask when you cannot tell whether an effort, `--spec` or a
+pane flag was given instead of using the default.
+
 `effort` is one of `low | medium | high | max`, default `medium`. `low`/`medium`
 surface only findings verified against the code path; `high`/`max` add broader
 coverage including findings the reviewer could not fully confirm, each marked.

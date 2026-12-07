@@ -43,6 +43,7 @@ background: false
 ## Context
 - **Current branch**: !`git branch --show-current`
 - **Arguments**: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/args.sh" '$ARGUMENTS'`
+- **All arguments**: $ARGUMENTS
 - **Staged files**: !`git diff --cached --name-only`
 - **Working tree**: !`git status --short`
 
@@ -52,6 +53,12 @@ verify every finding, ask which to fix, fix them and review the delta. It
 replaces running this command and then `/code-review:receive` on its report.
 
 ## 1. Resolve the scope
+
+If the **Arguments** line is not a JSON object (it reads `[not run: ...]`,
+`[run this first ...]` or a shell error), do not run args.sh by hand. Read
+**All arguments** with the same rule: every token is positional,
+`--report-only` included. Tell the user that the flags were read without
+args.sh, and ask when you cannot tell whether `--report-only` was given.
 
 The **Arguments** line is the parsed form of what the user typed: one JSON
 object with `positional` and other fields this command does not use. A

@@ -38,9 +38,17 @@ allowed-tools:
 ## Context
 
 - **Arguments**: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/args.sh" '$ARGUMENTS'`
+- **All arguments**: $ARGUMENTS
 
 The audit scope is `positional`, joined with spaces (empty: the full codebase).
 `pane` is the Herdr flag: `true` opens a pane, `false` or `null` runs here.
+
+If the **Arguments** line is not a JSON object (it reads `[not run: ...]`,
+`[run this first ...]` or a shell error), do not run args.sh by hand. Read
+**All arguments** with the same rules: `--pane`/`--no-pane` (`--no-pane`
+wins), everything else positional, in order. Tell the user that the flags were
+read without args.sh, and ask when you cannot tell whether a pane flag was
+given instead of running here.
 
 ## Herdr pane
 

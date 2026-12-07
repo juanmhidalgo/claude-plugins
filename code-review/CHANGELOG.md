@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.1 (2026-12-07)
+
+### Fixed
+
+- `branch`, `pr`, `staged`, `staged-pipeline`, `pipeline` and `tech-debt`: when the **Arguments** line is not a JSON object (a `PreSkillShellCommand` hook refused the inline `args.sh` block, it was not approved, or a single quote in the input broke it), they no longer drop the flags silently: they read the raw **All arguments** line with args.sh's rules, tell the user the flags were read without it, and ask when they cannot tell whether a flag was given instead of using the default. Fallback from `references/args.md`. `pipeline` and `tech-debt` gain the **All arguments** line.
+
 ## 5.1.0 (2026-12-07)
 
 ### Shared files

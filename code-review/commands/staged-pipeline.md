@@ -60,6 +60,14 @@ with spaces (empty when none was given); `effort` is the level, `medium` when
 `null`; `spec` goes to `find-spec.sh`, which searches on its own when it is
 `null` (a path with spaces cannot be passed).
 
+If the **Arguments** line is not a JSON object (it reads `[not run: ...]`,
+`[run this first ...]` or a shell error), do not run args.sh by hand. Read
+**All arguments** with the same rules: `--pane`/`--no-pane` (`--no-pane`
+wins), `--spec X` or `--spec=X`, the first of `low|medium|high|max` as the
+effort, everything else positional. Tell the user that the flags were read
+without args.sh, and ask when you cannot tell whether an effort, `--spec` or a
+pane flag was given instead of using the default.
+
 1. Check staged changes exist: `git diff --cached --name-only` must return files. If empty, **STOP** and tell user to stage changes first.
 2. Note the staged file list for later phases.
 

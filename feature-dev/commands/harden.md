@@ -41,6 +41,7 @@ triggers:
 - **Current branch**: !`git branch --show-current`
 - **Working tree**: !`git status --short`
 - **Arguments**: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/args.sh" '$ARGUMENTS'`
+- **All arguments**: $ARGUMENTS
 
 This command resolves what to review, then runs the review loop: code-review's
 `code-review:review` workflow, an approval gate, fixes and a delta review. The
@@ -54,6 +55,14 @@ Read the Arguments JSON from Context first. `spec` is the `--spec <value>`
 parser does not know stay in `positional`: `--base` followed by its branch
 (remove both), and a bare `--effort` left in front of its level (drop it). What
 remains of `positional`, joined with spaces, is the feature, possibly empty.
+
+If the **Arguments** line is not a JSON object (it reads `[not run: ...]`,
+`[run this first ...]` or a shell error), do not run args.sh by hand. Read
+**All arguments** with the same rules: `--spec X` or `--spec=X`, the first
+of `low|medium|high|max` as the effort, everything else positional (`--base`
+and `--effort` are handled as above). Tell the user that the flags were read
+without args.sh, and ask when you cannot tell whether an effort or `--spec` was
+given instead of using `high`.
 
 - **`--base <branch>`** → the work is committed. Scope: `branch <current> vs base <branch>`.
   The working tree must be clean: fixes are told apart from the reviewed code

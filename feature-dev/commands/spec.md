@@ -46,6 +46,7 @@ If you were dispatched as a subagent to execute a specific task, skip this comma
 - **Feature store**: each feature lives in `.feature-dev/features/<slug>/`, managed by `${CLAUDE_PLUGIN_ROOT}/scripts/features.py` (pass `--root <repo root>`). Layout: [artifact-locations.md](../skills/spec-driven-development/references/artifact-locations.md).
 - **Spec store option**: `${user_config.spec_store}` (a literal `${user_config...}` here means `file`; Claude Code 2.1.334+ substitutes the default, older clients leave the placeholder).
 - **Arguments**: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/args.sh" '$ARGUMENTS'`
+- **All arguments**: $ARGUMENTS
 
 <best_practices>
 @feature-dev/skills/spec-driven-development/SKILL.md
@@ -55,7 +56,7 @@ If you were dispatched as a subagent to execute a specific task, skip this comma
 
 **First, check for `--publish <SPEC> <target>`.** `--publish` is a flag the parser does not know, so it stays in `positional`: when `positional[0]` is `--publish`, `positional[1]` is `<SPEC>` and `positional[2]` is `<target>`. Go straight to [Publish Mode](#publish-mode) below — it skips the authoring phases (Specify, Handoff) entirely and never reads the rest of the arguments as a feature description. Otherwise, continue below.
 
-**Then read the description.** `positional`, joined with spaces, is the feature description. `--with-tasks` was removed in 3.0.0: if it is there, drop it and say in one line that the plan comes from `/feature-dev:explore-plan` (or, for a small feature, `/feature-dev:tdd` straight from the ACs). If the Arguments line in Context is a shell error instead of JSON (an apostrophe in the description does that: "the user's profile"), read the description from the bold line below and strip the flags by hand.
+**Then read the description.** `positional`, joined with spaces, is the feature description. `--with-tasks` was removed in 3.0.0: if it is there, drop it and say in one line that the plan comes from `/feature-dev:explore-plan` (or, for a small feature, `/feature-dev:tdd` straight from the ACs). If the **Arguments** line is not a JSON object (it reads `[not run: ...]`, `[run this first ...]` or a shell error), do not run args.sh by hand. Read **All arguments** with the same rule: every token is positional, `--publish` included. Tell the user that the flags were read without args.sh, and ask when you cannot tell whether `--publish` was given. An apostrophe in the description ("the user's profile") gives the shell error.
 
 You are creating a structured specification for the feature description left after stripping flags: **$ARGUMENTS**
 

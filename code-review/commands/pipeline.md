@@ -45,6 +45,7 @@ skills:
 - **Repository**: !`git remote get-url origin`
 - **Current branch**: !`git branch --show-current`
 - **Arguments**: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/args.sh" '$ARGUMENTS'`
+- **All arguments**: $ARGUMENTS
 - **Date**: !`date +%Y-%m-%d`
 - **Working tree clean**: !`git status --short`
 
@@ -56,6 +57,13 @@ PR number is `positional[0]` and the pane flag is `pane` (`true` for `--pane`,
 `positional[0]` that is not a number: **STOP** with the line
 `Pipeline stopped: no PR number given.` With `pane: true`, that is all of
 Phase 0 here: the rest runs in the pane, against its worktree.
+
+If the **Arguments** line is not a JSON object (it reads `[not run: ...]`,
+`[run this first ...]` or a shell error), do not run args.sh by hand. Read
+**All arguments** with the same rules: `--pane`/`--no-pane` (`--no-pane`
+wins), everything else positional, in order. Tell the user that the flags were
+read without args.sh, and ask when you cannot tell whether a pane flag was
+given instead of running here.
 
 Otherwise run, once:
 
