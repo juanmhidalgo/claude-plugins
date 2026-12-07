@@ -44,7 +44,7 @@ If you were dispatched as a subagent to execute a specific task, skip this comma
 - **Additional directories**: !`jq -r '.permissions.additionalDirectories[]? // empty' .claude/settings.local.json 2>/dev/null || true`
 - **Parent context file**: !`test -f ../CLAUDE.md && echo "../CLAUDE.md exists (read for repo catalog)" || echo "no ../CLAUDE.md"`
 - **Feature store**: each feature lives in `.feature-dev/features/<slug>/`, managed by `${CLAUDE_PLUGIN_ROOT}/scripts/features.py` (pass `--root <repo root>`). Layout: [artifact-locations.md](../skills/spec-driven-development/references/artifact-locations.md).
-- **Spec store option**: `${user_config.spec_store}` (a literal `${user_config...}` here means `file`).
+- **Spec store option**: `${user_config.spec_store}` (a literal `${user_config...}` here means `file`; Claude Code 2.1.334+ substitutes the default, older clients leave the placeholder).
 - **Arguments**: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/args.sh" '$ARGUMENTS'`
 
 <best_practices>

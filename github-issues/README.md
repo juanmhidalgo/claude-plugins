@@ -46,6 +46,18 @@ Both run the verification as the **`verify-issues` workflow** (`workflows/verify
 one `issue-verifier` per issue in parallel, each ledger audited in code (a `ran` row is
 downgraded, a verdict without evidence becomes UNVERIFIED, contradictions are flagged), most
 urgent first. Under `claude -p` or the SDK, allow it with `Workflow(github-issues:verify-issues)`.
+Since 2.1.337 a `claude -p` run ends with `is_error: true` and exit 1 when auto mode could
+not check an action (`CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out). From `/loop` or
+a scheduled task, `verify` and `work` ask before running because they declare `allowed-tools`
+(2.1.325); `Skill(github-issues:verify *)` in `permissions.allow` skips that prompt.
+
+**Sibling repos.** The verifier reads consumers in the repos next to the checkout. Outside
+auto mode, Read and `grep` reach a sibling only when the session names it with
+`--add-dir <sibling>` (the `additionalDirectories` setting does not count), and its git
+history only under a `Bash(git -C *)` allow rule. Inside a workflow nobody answers the
+prompt, so a refused read is not retried: the claims that depended on it come back
+UNVERIFIED, with the `--add-dir` to use in their evidence. Measured with Claude Code 2.1.337
+in default mode under `claude -p`.
 
 ## `work` workflow
 

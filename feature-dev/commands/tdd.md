@@ -136,7 +136,7 @@ Progress recorded in <plan path> (steps 1–<N> done). To free context: /clear, 
 
 When Phase 0's `herdr-pane.sh status` printed `inside`, end the line with: `Or interrupt and run /feature-dev:tdd <plan path> --pane to continue in a fresh pane.`
 
-Then continue with the next step in the same turn. Do not ask, and do not pause for an answer. The line exists because this orchestrator's context only grows: one run went from 98k to 389k tokens. Resume already re-verifies every recorded step (the reference's section 1), so clearing between milestones costs one re-verification pass, not the run.
+Then continue with the next step in the same turn. Do not ask, and do not pause for an answer. The line exists because this orchestrator's context only grows: one run went from 98k to 389k tokens. Auto-compact will not stop that early: since Claude Code 2.1.334 its default is near 400K on most 1M models (`-p` and SDK runs too; rolling out), and since 2.1.333 the tool results saved before a compaction are no longer re-attached after it, so an automatic compaction lands mid-step and leaves that step to re-read what it was working from. A `/clear` here lands between milestones, where the plan file holds everything resume needs. Resume already re-verifies every recorded step (the reference's section 1), so clearing between milestones costs one re-verification pass, not the run.
 
 ### Routing a cross-repo question to the coordinator session
 

@@ -97,6 +97,13 @@ workflow and Phase 6 reviews in `code-review:review`. If `Workflow` is not avail
 There is no in-session fallback: verifying and reviewing here, in the session that reads
 the issue and writes the change, is what those phases exist to avoid.
 
+**Interrupted is not failed.** A run that stopped before returning (paused at a usage limit,
+killed, the session restarted) is resumed before it is relaunched:
+`Workflow({ scriptPath: <the script path its tool result gave>, resumeFromRunId: <its runId>, args: <the same args> })`.
+With the same script and args, every agent that finished returns its cached result and only
+the rest run live, so finished verifiers are not paid for twice. Relaunch from scratch only
+when the runId or script path is gone.
+
 ### Phase 1: Fetch
 
 1. Resolve the issue reference (see Arguments). If it is neither a URL nor a number, **STOP** and ask.

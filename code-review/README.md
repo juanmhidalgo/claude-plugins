@@ -41,6 +41,12 @@ Comprehensive code review workflow for Claude Code: branch reviews, PR feedback 
 
 Fully autonomous - only stops if tests fail after retries or coverage is below CI thresholds. Fixes that did not pass tests stay uncommitted on the PR branch; the checkout returns to the original branch only when the tree is clean.
 
+**Running it unattended** (`claude -p`, `/loop`, a scheduled task):
+
+- Since 2.1.337 `claude -p` ends with `is_error: true` and exit 1 when auto mode could not check an action; `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out.
+- `CLAUDE_CODE_RETRY_WATCHDOG_MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS` (2.1.336) lets unattended retry mode end a subagent's wait at a usage limit instead of sleeping until it resets. A reviewer or verifier ended that way makes its axis `failed`, and the review loop halts with `review-failed` (`references/review-loop.md` §5): the fixes are not applied as if verified.
+- Since 2.1.325 `/loop` and scheduled tasks ask before running a skill that declares `allowed-tools` or hooks, as this one does; add `Skill(code-review:pipeline *)` to `permissions.allow` to run it without the prompt (`Skill(name)` alone matches only a call with no arguments).
+
 ### Multi-Agent PR Review (recommended)
 
 ```
@@ -104,6 +110,9 @@ restrictions were not enforced in testing, so every caller hashes the tree
 (`scripts/tree-hash.sh`) before and after a run and stops if it changed. Requires
 workflows enabled; without them the commands fall back to their Agent dispatch.
 Under `claude -p` or the SDK, allow it with a `Workflow(code-review:review)` rule.
+Since 2.1.337 a `claude -p` run ends with `is_error: true` and exit 1 when auto mode
+could not check an action, even if the review finished; set
+`CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to keep the old exit code.
 
 ### The `triage-comments` workflow
 
@@ -221,7 +230,9 @@ the boundary is worth knowing before reaching for either.
 **Use the built-in `/code-review`** for interactive review of a diff you are
 looking at: it scales effort from `low` to `max`, renders findings in the host
 UI, applies them with `--fix`, posts inline PR comments with `--comment`, and
-runs a deep multi-agent pass in the cloud with `ultra`.
+runs a deep multi-agent pass in the cloud with `ultra`. With no target it reviews
+the whole branch against the default branch (2.1.329), and it follows `REVIEW.md`
+at the repository root and in the folders above each changed file (2.1.333-2.1.334).
 
 **Use this plugin** for the things it does not do:
 
@@ -232,7 +243,7 @@ runs a deep multi-agent pass in the cloud with `ultra`.
 | Dismissing false positives with justification, resolving threads | No feedback-lifecycle commands |
 | Tracking findings across sessions (`REVIEW_FIXES.md`) | Findings live in the session |
 | Reviewing code that is **not** in a diff | Its targets are always diff-scoped |
-| Technical debt as its own axis, with a merge verdict | Its categories are correctness / simplification / efficiency / test-coverage |
+| Technical debt as its own axis, with a merge verdict | Since 2.1.328 it reports only bugs and CLAUDE.md violations, each marked Important, Pre-existing or Nit; reuse, simplification and efficiency cleanups moved to `/simplify`, and debt has neither |
 | Coverage gated against thresholds parsed from CI config | Coverage is a finding category, not a gate |
 | An autonomous triage → fix → test → push → resolve pipeline | No such orchestration |
 

@@ -164,6 +164,13 @@ conversation's framing into theirs.
 the workflow replaced dispatching the dimensions one Agent call at a time, and
 the verification it runs is the point of this command.
 
+**Interrupted is not failed.** A run that stopped before returning (paused at a usage limit,
+killed, the session restarted) is resumed before it is relaunched:
+`Workflow({ scriptPath: <the script path its tool result gave>, resumeFromRunId: <its runId>, args: <the same args> })`.
+With the same script and args, every agent that finished returns its cached result and only
+the rest run live, so finished verifiers are not paid for twice. Relaunch from scratch only
+when the runId or script path is gone.
+
 At every effort level, Steps 4 and 5 are one run of the `code-review:review`
 workflow:
 

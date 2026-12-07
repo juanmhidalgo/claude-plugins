@@ -13,6 +13,13 @@ if it is not available, **STOP** and say so (under `claude -p` or the SDK it
 needs a `Workflow(code-review:review)` allow rule). Do not fall back to
 dispatching the fan-out one Agent call at a time.
 
+**Interrupted is not failed.** A run that stopped before returning (paused at a usage limit,
+killed, the session restarted) is resumed before it is relaunched:
+`Workflow({ scriptPath: <the script path its tool result gave>, resumeFromRunId: <its runId>, args: <the same args> })`.
+With the same script and args, every agent that finished returns its cached result and only
+the rest run live, so finished verifiers are not paid for twice. Relaunch from scratch only
+when the runId or script path is gone.
+
 ## Run it
 
 1. Find the spec mechanically, as `spec-axis.md` describes. Its `spec-file` and

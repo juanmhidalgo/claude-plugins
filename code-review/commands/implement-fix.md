@@ -25,6 +25,7 @@ triggers:
 skills:
   - technical-decisions
   - receiving-code-review
+background: false
 ---
 
 <SUBAGENT-STOP>

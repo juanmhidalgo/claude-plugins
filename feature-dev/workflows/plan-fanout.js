@@ -131,7 +131,7 @@ Return through the structured output tool: \`steps\` = the number of steps in Im
 ## Exploration
 
 ${findings}`,
-  { label: 'generate', phase: 'Plan', schema: PLAN, agentType: 'general-purpose' },
+  { label: 'generate', phase: 'Plan', schema: PLAN, agentType: 'general-purpose', model: 'opus' },
 )
 if (!plan || !plan.completed) {
   return { plan_path: args.plan_path, written: false, explorers: explored.map(({ key, status }) => ({ key, status })), notes: plan ? plan.notes : 'generator returned nothing' }
@@ -155,7 +155,7 @@ ${first.blocking.map((b, i) => `${i + 1}. ${b}`).join('\n')}
 Before the first Edit, snapshot the plan with \`${args.plugin_root}/scripts/review_server.py snapshot ${args.plan_path}\`. Fix each finding in place with Edit, touching only what it names. Read the code a fix needs, but do not launch explorers. A changed or new step follows Step 2b of RULES, and a changed or new Verify is baselined per Step 2c. A finding that needs a user decision is left as it is.
 
 Return through the structured output tool: \`steps\` = the step count after your edits, \`degraded\` = [], \`notes\` = each finding you left for the user and why. Set \`completed\` to false if you edited nothing.`,
-    { label: 'fix-blocking', phase: 'Review', schema: PLAN, agentType: 'general-purpose' },
+    { label: 'fix-blocking', phase: 'Review', schema: PLAN, agentType: 'general-purpose', model: 'opus' },
   )
   final = await validate('revalidate')
 }

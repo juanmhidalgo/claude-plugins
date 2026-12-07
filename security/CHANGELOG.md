@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.2] - 2026-12-07
+
+### Shared files
+
+- `references/args.md` (new, synced from `shared/args/`): what a command sees when its inline `args.sh` block does not run — a `PreSkillShellCommand` hook refused it, or `claude -p` in auto mode dropped the `Bash(bash *)` allow rule (both measured on 2.1.337) — and the fallback a command should state.
+
 ## [1.4.1] - 2026-12-07
 
 ### Removed

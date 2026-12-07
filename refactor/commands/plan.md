@@ -9,6 +9,7 @@ allowed-tools:
   - Grep
   - Workflow
   - AskUserQuestion
+background: false
 ---
 
 # Refactoring Plan
@@ -24,6 +25,13 @@ Create a structured refactoring plan.
 say so: under `claude -p` or the SDK it needs a `Workflow(refactor:refactor)`
 allow rule. There is no in-session fallback: the planner and the conflict
 scout are the fan-out this command exists to keep out of the conversation.
+
+**Interrupted is not failed.** A run that stopped before returning (paused at a usage limit,
+killed, the session restarted) is resumed before it is relaunched:
+`Workflow({ scriptPath: <the script path its tool result gave>, resumeFromRunId: <its runId>, args: <the same args> })`.
+With the same script and args, every agent that finished returns its cached result and only
+the rest run live, so finished agents are not paid for twice. Relaunch from scratch only
+when the runId or script path is gone.
 
 Before launching, list with Grep (not sampled):
 

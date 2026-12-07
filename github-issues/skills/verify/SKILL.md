@@ -42,6 +42,7 @@ allowed-tools:
   - Bash(npx vitest *)
   - Bash(npx jest *)
   - Bash(make *)
+background: false
 ---
 
 ## Context
@@ -108,6 +109,13 @@ actionable verdict over a refuted load-bearing row is flagged, and an empty repo
 under `claude -p` or the SDK it needs a `Workflow(github-issues:verify-issues)` allow
 rule. There is no in-session fallback: spawning the verifiers and auditing their ledgers
 here is the work the workflow exists to keep out of this session.
+
+**Interrupted is not failed.** A run that stopped before returning (paused at a usage limit,
+killed, the session restarted) is resumed before it is relaunched:
+`Workflow({ scriptPath: <the script path its tool result gave>, resumeFromRunId: <its runId>, args: <the same args> })`.
+With the same script and args, every agent that finished returns its cached result and only
+the rest run live, so finished verifiers are not paid for twice. Relaunch from scratch only
+when the runId or script path is gone.
 
 ### 3. Check the reports
 

@@ -14,7 +14,13 @@ the tool cannot make.
 ## Input
 
 - `REPO`: the repository root. Every path is relative to it; read files with
-  the absolute path `REPO/<path>` and run git as `git -C REPO ...`.
+  the absolute path `REPO/<path>`. Run git plainly (`git log ...`) when `REPO`
+  is your working directory, and as `git -C REPO ...` only when it is not:
+  `git -C` runs only under an allow rule or auto mode. Inside a workflow nobody
+  answers a permission prompt, so a refused git call or read is lost: do not
+  retry it or reach for another command. Judge from what you could read, put
+  `[derived] history not read: <the call> was refused` in the evidence, and
+  return `UNSURE` when the verdict turned on what you could not read.
 - `CANDIDATES`: a JSON list. Each has an `id`, a `kind` and `subkind`, the
   `files` and `locations` involved, a `metric` (lines, complexity, files) and
   the `churn` (commits in the last year to the busiest file).

@@ -69,6 +69,17 @@ so in the report.
 If the name does not resolve, the code-review plugin is missing or too old
 (the workflow ships with code-review 3.11.0): stop and say so.
 
+**Interrupted is not failed.** A run that stopped before returning (paused at
+a usage limit, killed, the session restarted) is resumed before it is
+relaunched: `Workflow({ scriptPath: <the script path its tool result gave>,
+resumeFromRunId: <its runId>, args: <the same args> })`. With the same script
+and args, every agent that finished returns its cached result and only the
+rest run live, so the opus verifiers that finished are not paid for twice.
+Relaunch from scratch only when the runId or script path is gone. After it
+returns, compare the tree hash with the one taken before the first launch, not
+a new one: an agent of the interrupted part could have changed the tree. A run that
+returned with a `null` or `failed` axis was not interrupted: handle it as below.
+
 **A different hash means a reviewer or
 verifier changed the tree**: inside a workflow their read-only tool lists are
 not enforced for Bash. Stop, show `git status --short` and `git diff --stat`,

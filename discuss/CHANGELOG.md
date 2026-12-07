@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.18.0] - 2026-12-07
+
+### Shared files
+
+- `references/args.md` (new, synced from `shared/args/`): what a command sees when its inline `args.sh` block does not run — a `PreSkillShellCommand` hook refused it, or `claude -p` in auto mode dropped the `Bash(bash *)` allow rule (both measured on 2.1.337) — and the fallback a command should state.
+
+### Changed
+
+- **`/discuss:grill` and `/discuss:decide` set `background: false`.** Claude Code 2.1.337 adds "Run in background" for a running skill in Desktop, cloud and Remote Control sessions; both skills interview the user turn by turn, so a backgrounded run would ask its questions where nobody is answering. The other discuss skills and commands stay backgroundable: `adversarial-doc-review`, `brainstorm`, `challenge`, `feature` and `tradeoffs` ask at most a clarifying question or two before the work starts and then run to a report; `show-me` and `wait-what` ask nothing.
+- **`/discuss:show-me` republishes when you iterate on the same diagram.** Each redraw of the same flow used to create a new artifact. It now takes the most recently opened show-me artifact from the artifact tool's list (which carries the last-opened time since Claude Code 2.1.336) and republishes it with its `base_version`; a different subject still gets a new artifact.
+
 ## [2.17.1] - 2026-12-07
 
 ### Removed

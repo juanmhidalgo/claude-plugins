@@ -11,6 +11,7 @@ description: |
   or for a one-pass critique (/discuss:feature).
 argument-hint: "[where the questions are: a file, IDs, an issue label]"
 allowed-tools: [Read, Grep, Glob, Edit, Agent, AskUserQuestion]
+background: false
 keywords:
   - decisions
   - one-at-a-time

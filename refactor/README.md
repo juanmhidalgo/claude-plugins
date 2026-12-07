@@ -143,5 +143,6 @@ Run tests                   → Verify changes
 
 - A codebase to refactor, ideally with a test suite
 - `gh`, authenticated, for the open-PR conflict scan (optional: without it the scan falls back to local git state and says so)
-- The `Workflow` tool, for `/refactor:analyze` and `/refactor:plan`. Under `claude -p` or the SDK that is a `Workflow(refactor:refactor)` allow rule; neither command has an in-session fallback
+- The `Workflow` tool, for `/refactor:analyze`, `/refactor:plan` and the triage in `/refactor:debt-scan`. Under `claude -p` or the SDK that is a `Workflow(refactor:refactor)` (or `Workflow(refactor:debt-triage)`) allow rule; none of them has an in-session fallback. Since 2.1.337 a `claude -p` run ends with `is_error: true` and exit 1 when auto mode could not check an action (`CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out). From `/loop` or a scheduled task these commands ask before running because they declare `allowed-tools` (2.1.325); `Skill(refactor:debt-scan *)` (and so on) in `permissions.allow` skips the prompt
+- Scanning a repository other than the session's project: start the session with `--add-dir <repo>`. Outside auto mode the triagers' Read and `grep` reach it only then, and their `git -C <repo>` calls only under a `Bash(git -C *)` allow rule; a triager whose git call is refused judges without the history and says so
 - No MCP servers or browser

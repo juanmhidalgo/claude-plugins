@@ -48,6 +48,7 @@ One diagram per question. Draw two only when the question really has two parts (
 ## 5. Deliver
 
 - If the user is building a page or doc that already exists, add the diagram there instead of making a new one.
+- If the user is iterating on a diagram this skill already published (same flow or system), take the most recently opened show-me artifact from the artifact tool's list and republish it with its `base_version` instead of creating a new one. A different subject gets a new artifact.
 - **Local only** when the arguments include `--local` or the user asks to keep it local or off claude.ai: never use the artifact tool. Write the HTML file to the session scratchpad (or the system temp dir) and open it with `xdg-open` (Linux) or `open` (macOS). If neither exists, give the full path.
 - Otherwise, if an artifact tool is available, load its design and diagramming guidance first, then publish the page privately.
 - With no artifact tool, write the HTML file as in local-only mode.

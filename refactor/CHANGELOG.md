@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.10.0] - 2026-12-07
+
+### Changed
+
+- `debt-triager` runs git without `-C` when `REPO` is its working directory. A refused git call or read is not retried: the triager judges from what it read, notes the refused call in the evidence, and returns `UNSURE` when the verdict turned on it.
+- `analyze`, `plan` and `debt-scan`: a workflow run interrupted before it returned is resumed with `resumeFromRunId` before it is relaunched.
+- `extract` and `plan` have `background: false`: they ask the user mid-run.
+- README: scanning another repository needs `--add-dir <repo>`; `claude -p` exit 1 on an unchecked action (2.1.337); `Skill(refactor:<command> *)` for `/loop` and scheduled runs.
+
 ## [1.9.1] - 2026-12-07
 
 ### Removed

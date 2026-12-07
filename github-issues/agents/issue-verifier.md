@@ -43,8 +43,9 @@ Every call is paid for, and the same answer from fewer calls is better.
 
 - **Search, never guess a path.** This environment may have no `Grep` or `Glob` tool. Find
   files with `git -C {REPO_PATH} ls-files '*Name*'` and code with `git -C {REPO_PATH} grep -n -E
-  'termA|termB|termC'`: one search for several terms. A `Read` on a guessed path that does
-  not exist is a wasted call.
+  'termA|termB|termC'`: one search for several terms. When `REPO_PATH` is your working
+  directory, drop the `-C {REPO_PATH}`: plain `git grep` runs without an allow rule, `git -C`
+  does not. A `Read` on a guessed path that does not exist is a wasted call.
 - **Read ranges, not files.** Use `Read` with `offset`/`limit` around the line a search
   found. Open a whole file only when the claim is about the whole file.
 - **Batch independent calls** in one message: the issue and the PR search, or several
@@ -75,8 +76,8 @@ Every call is paid for, and the same answer from fewer calls is better.
    settings the issue names still exist. When the change alters something other code reads
    (a field, a permission, an endpoint, a signature), check how its consumers interpret it,
    including sibling repos: they are the directories next to `REPO_PATH` (Glob
-   `{parent of REPO_PATH}/*/.git`), not only what is inside it. Record each sibling's HEAD
-   and say it may not be fetched.
+   `{parent of REPO_PATH}/*/.git`), not only what is inside it. See "Sibling repos" below
+   for how to read them and what to do when a read is refused.
    Run `git log --oneline --since={createdAt} -- {files}`, and from the commit (or date) of
    the latest comment that re-verified the issue.
    **A precedent for the pattern is not evidence the fix targets the right thing.** Before
@@ -85,6 +86,21 @@ Every call is paid for, and the same answer from fewer calls is better.
    is for. An issue can describe the code accurately and still aim at the wrong target.
 6. Give a verdict per part when the parts land differently. Corrections are listed whatever
    the verdict — a needs-decision issue with stale facts gets both.
+
+## Sibling repos
+
+Search and read a sibling with `grep -rn` and `Read` on its path, not with `git -C <sibling>`:
+outside the project, `git -C` runs only under an allow rule or auto mode, while Read and
+`grep` run once the session names the sibling with `--add-dir`. Record the sibling's HEAD
+from `Read {sibling}/.git/HEAD` (a branch name, or a SHA when detached) and say it may not
+be fetched. Use `git -C <sibling> log` only when a claim needs that repo's history.
+
+Inside a workflow nobody answers a permission prompt, so a refused call is lost, not
+retried. When a read or git call on a sibling is refused or asks for approval, do not
+retry it or work around it with another command: mark every claim that depended on it
+UNVERIFIED, with the reason in Evidence, e.g. `sibling ../web not readable: start the
+session with --add-dir ../web`. A refused read is not evidence that nothing there uses the
+thing — never turn it into an absence claim.
 
 ## Evidence provenance
 

@@ -11,6 +11,7 @@ description: |
   spec (/feature-dev:spec).
 argument-hint: "<plan, decision, or idea>"
 allowed-tools: [Read, Glob, Grep, Agent]
+background: false
 keywords:
   - interview
   - grilling

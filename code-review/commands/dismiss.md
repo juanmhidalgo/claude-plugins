@@ -18,6 +18,7 @@ triggers:
   - "resolve PR comments"
   - "dismiss AI suggestions"
   - "reject bot feedback"
+background: false
 ---
 
 ## Context

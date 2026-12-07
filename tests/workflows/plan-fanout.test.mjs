@@ -83,6 +83,8 @@ describe('plan', () => {
     const { calls } = await wf.run(ARGS, stub())
     const gen = callsFor(calls, 'generate')[0]
     assert.equal(gen.opts.agentType, 'general-purpose')
+    // Since 2.1.330 a subagent stays on the session's model even under explore-plan's `model: opus`.
+    assert.equal(gen.opts.model, 'opus')
     assert.equal(gen.opts.phase, 'Plan')
     assert.match(gen.prompt, /Feature: Add an export button\nRepository: https:\/\/example\.com\/acme\/widgets\nBranch: feat\/export\nPlan file: agent-os\/plans\/PLAN-0007-export\.md\nSource spec: none\nPLUGIN_ROOT: plugins\/feature-dev\nRULES: plugins\/feature-dev\/references\/plan-generation\.md/)
     assert.match(gen.prompt, /The exploration already ran; do not launch explorers\./)
@@ -140,6 +142,7 @@ describe('review', () => {
     assert.deepEqual(labels(calls).filter((l) => !l.startsWith('explore:')), ['generate', 'validate', 'fix-blocking', 'revalidate'])
     const fix = callsFor(calls, 'fix-blocking')[0]
     assert.equal(fix.opts.agentType, 'general-purpose')
+    assert.equal(fix.opts.model, 'opus')
     assert.equal(fix.opts.phase, 'Review')
     assert.match(fix.prompt, /Blocking findings, verbatim:\n1\. Step 2 has no Verify\n2\. AC-3 uncovered\n/)
     assert.match(fix.prompt, /snapshot the plan with `plugins\/feature-dev\/scripts\/review_server\.py snapshot agent-os\/plans\/PLAN-0007-export\.md`/)

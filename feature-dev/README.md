@@ -78,6 +78,8 @@ A workflow takes no input mid-run, so the approval sits in the command, between 
 
 Requires the `code-review` plugin (declared in `dependencies`) and Claude Code workflows enabled. Under `claude -p` or the SDK, allow it with a `Workflow(code-review:review)` permission rule.
 
+Since Claude Code 2.1.337, a `claude -p` or SDK run in auto mode ends with `is_error: true` and exit code 1 when auto mode could not check an action; set `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to keep the old exit.
+
 At any approval gate, **`/feature-dev:review <path>`** is the alternative to answering in the chat. It serves the artifact on `127.0.0.1` and opens it in your browser. The page uses the Python 3 standard library only and loads nothing from the network, so it is safe on proprietary code. For a plan, each Key Decision becomes a card you accept or change, and the Baseline is highlighted. For a spec, the acceptance criteria are. Select any text to comment on it. The **Changes** tab diffs against the previous version, which the commands copy to `.feature-dev/features/<slug>/history/` before each overwrite. Your verdict is written to `.feature-dev/features/<slug>/reviews/` and applied by the command:
 
 - **Approve** marks a spec `approved`.
@@ -116,7 +118,7 @@ In the interactive terminal, a **Features** pane opens at session start, docked 
 
 **Plan after approve**: when a turn moves a feature from `draft` to `approved` (from `/feature-dev:spec`, `/feature-dev:review`, or asking for approval in chat), the mod queues `/feature-dev:explore-plan <spec>` and it runs once that turn ends, as if you had typed it. The turn that runs explore-plan itself (which approves a draft spec before planning it) never queues a second run, and an interrupted turn queues nothing. To turn it off, set the plugin option `plan_after_approve` to `false`.
 
-Above the prompt, a one-line band (`N need review · Features`) opens the pane. It is hidden while the pane is shown or when N is 0. With no features, nothing opens. If `features.py` fails (no `python3`, bad output), the pane shows one error line with a Retry action and the band hides.
+Above the prompt, a one-line band (`N need review · Features`) opens the pane. It is hidden while the pane is shown or when N is 0. With no features, nothing opens. If `features.py` fails (no `python3`, bad output), the pane shows one error line with a Retry action and the band hides. The list runs after the session has started, so a slow `features.py` never delays the first prompt. After `/clear`, `/resume` or `/branch` it lists again; a pane you closed stays closed (the band offers it). In a repository with no `.feature-dev/` folder, the end of a turn runs no list.
 
 The mod never reads the files itself: it renders `features.py list --json` and acts through `features.py` or a command. The text fallback is the commands themselves (`/feature-dev:review`, `/feature-dev:tdd`, `/feature-dev:cleanup`) plus the "Or review it in the browser: …" line that `spec` and `explore-plan` print.
 

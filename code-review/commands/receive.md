@@ -26,6 +26,7 @@ allowed-tools:
 skills:
   - branch-review
   - receiving-code-review
+background: false
 ---
 
 <SUBAGENT-STOP>

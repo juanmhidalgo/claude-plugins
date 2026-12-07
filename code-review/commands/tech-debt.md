@@ -37,6 +37,7 @@ triggers:
   - "review code quality"
   - "check maintainability"
   - "tech debt on staged"
+background: false
 ---
 
 ## Context

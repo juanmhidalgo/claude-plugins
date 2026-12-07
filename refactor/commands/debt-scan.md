@@ -90,6 +90,13 @@ churn) and the counts for the rest, then stop. Nothing has been judged; say so.
 triage needs it (under `claude -p` or the SDK, a `Workflow(refactor:debt-triage)`
 allow rule).
 
+**Interrupted is not failed.** A run that stopped before returning (paused at a usage limit,
+killed, the session restarted) is resumed before it is relaunched:
+`Workflow({ scriptPath: <the script path its tool result gave>, resumeFromRunId: <its runId>, args: <the same args> })`.
+With the same script and args, every agent that finished returns its cached result and only
+the rest run live, so finished agents are not paid for twice. Relaunch from scratch only
+when the runId or script path is gone.
+
 ```
 Workflow({ name: "refactor:debt-triage", args: {
   repo: "<absolute repo root>", candidates: [<the selected candidates, as in the JSON>] } })

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.15.0 (2026-12-07)
+
+### Changed
+
+- `issue-verifier` reads sibling repos with `Read` and `grep` and takes a sibling's HEAD from `.git/HEAD`, using `git -C <sibling>` only for history it needs; when `REPO_PATH` is its working directory it runs git without `-C`. A read or git call on a sibling that is refused (outside auto mode, Read/grep need `--add-dir <sibling>` and `git -C` an allow rule; measured on Claude Code 2.1.337) is not retried: the claims that depended on it are UNVERIFIED with that reason, never an absence claim.
+- `verify` and `work`: a workflow run interrupted before it returned is resumed with `resumeFromRunId` before it is relaunched. `references/review-loop.md` synced from `shared/review-loop/` with the same rule.
+- `verify` has `background: false`: it asks before verifying more than 10 issues and before posting.
+- README: sibling repos need `--add-dir`; `claude -p` exit 1 on an unchecked action (2.1.337); `Skill(github-issues:verify *)` for `/loop` and scheduled runs.
+
 ## 1.14.2 (2026-12-07)
 
 ### Removed

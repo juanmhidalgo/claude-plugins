@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.3.0 (2026-12-07)
+
+### Shared files
+
+- `references/args.md` (new, synced from `shared/args/`): what a command sees when its inline `args.sh` block does not run — a `PreSkillShellCommand` hook refused it, or `claude -p` in auto mode dropped the `Bash(bash *)` allow rule (both measured on 2.1.337) — and the fallback a command should state.
+- `references/review-loop.md` (synced from `shared/review-loop/`): a workflow run interrupted before it returned is resumed with `resumeFromRunId`, its script path and the same args before it is relaunched; the tree hash is compared with the one taken before the first launch.
+
+### Changed
+- **The Features pane no longer delays the first prompt.** `session.start` schedules the list and the pane open with `$.clock.after` and returns at once; before, it awaited `features.py list` (30 s timeout), and Claude Code waits for `session.start` hooks before the first prompt.
+- **A second `session.start` does not reopen the pane** (Claude Code 2.1.334 can deliver it twice). Back-to-back starts coalesce into one list run, and the open is skipped when `$.ui.panes()` already holds the pane; the band's hidden state is read back from the same record.
+- **The pane lists again after `/clear`, `/resume` and `/branch`**, which reset `$.state` without a new `session.start`. Hooked on both `classic.SessionStart` (source `clear`/`resume`/`fork`) and `session.load` (Claude Code 2.1.333+), since the built-in guard can skip `classic.*` hooks of an installed mod. A pane the person closed is not reopened.
+- **`turn.complete` runs no `features.py` in a repository without `.feature-dev/`** while the list is empty; before, every main turn of any repository ran it.
+- **`plan-fanout` pins `model: 'opus'` on the `generate` and `fix-blocking` agents.** Since Claude Code 2.1.330, a command's `model: opus` leaves its subagents on the session's model, so the plan was written by whatever model the session ran.
+- `/feature-dev:tdd`'s checkpoint line now explains why an explicit `/clear` between milestones beats auto-compact (near 400K on 1M models since 2.1.334, saved tool results not re-attached since 2.1.333). The ~8-step threshold is unchanged.
+- README: under `claude -p`/SDK in auto mode, Claude Code 2.1.337 exits 1 with `is_error: true` when auto mode could not check an action (`CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out). `/feature-dev:spec` notes why its `${user_config.spec_store}` placeholder fallback stays (older clients).
+
 ## 3.2.1 (2026-12-03)
 
 ### Fixed

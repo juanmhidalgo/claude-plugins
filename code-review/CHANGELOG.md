@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.1.0 (2026-12-07)
+
+### Shared files
+
+- `references/args.md` (new, synced from `shared/args/`): what a command sees when its inline `args.sh` block does not run — a `PreSkillShellCommand` hook refused it, or `claude -p` in auto mode dropped the `Bash(bash *)` allow rule (both measured on 2.1.337) — and the fallback a command should state.
+
+### Added
+
+- `references/review-loop.md` (synced from `shared/review-loop/`), `commands/pr.md`, `commands/staged-pipeline.md` and `branch-review`'s `workflow-path.md`: a workflow run interrupted before it returned (usage limit, kill, restart) is resumed with `resumeFromRunId`, the script path its result gave and the same args, before it is relaunched, so the verifiers that finished are not paid for twice. The review loop compares the tree hash with the one taken before the first launch.
+- `background: false` on `tech-debt`, `implement-fix`, `receive`, `staged-pipeline` and `dismiss`, which ask the user mid-run: Desktop, cloud and Remote Control sessions keep them in the conversation instead of offering to run them in the background (Claude Code 2.1.337).
+
+### Changed
+
+- README, built-in `/code-review` comparison: since 2.1.328 the built-in reports only bugs and CLAUDE.md violations, marked Important / Pre-existing / Nit, with cleanups moved to `/simplify`; with no target it reviews the whole branch against the default branch, and it follows `REVIEW.md` at the root and per folder.
+- README: under `claude -p`, a run ends with `is_error` and exit 1 when auto mode could not check an action (2.1.337; `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out). The pipeline section adds `CLAUDE_CODE_RETRY_WATCHDOG_MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS` (an agent ended at a usage limit makes its axis `failed`, so the loop halts with `review-failed` instead of applying unverified fixes) and the `Skill(code-review:pipeline *)` allow rule for `/loop` and scheduled runs.
+
 ## 5.0.2 (2026-12-07)
 
 ### Removed

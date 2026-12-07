@@ -52,6 +52,48 @@ async function refresh($: EngineInterface): Promise<void> {
   }
 }
 
+/** The list a session start or a conversation swap scheduled, not yet run. */
+type Startup = { showPane: boolean; pending: { cancel(): void } | undefined; openPane: boolean }
+
+/**
+ * Lists the features, then opens the pane unless it is up already: a second
+ * session.start, or a module reload, finds it in the engine's record and does
+ * not open it again. `$.state` does not survive /clear, so `paneOpenAtom` is
+ * read back from the same record.
+ */
+async function load($: EngineInterface, showPane: boolean, openPane: boolean): Promise<void> {
+  await refresh($)
+  if (!showPane) return
+  const pane = (await $.ui.panes()).find(p => p.id === PANE_ID)
+  if (pane !== undefined) {
+    await update($, paneOpenAtom, () => pane.isPlaced)
+    return
+  }
+  // An empty repository gets no pane at all (AC-22); a failed list opens it
+  // too, so the person sees the error and Retry.
+  if (!openPane) return
+  if ((await read($, featuresAtom)).length === 0 && (await read($, errorAtom)) === null) return
+  const opened = await $.ui.open({ id: PANE_ID, title: PANE_TITLE, columns: PANE_COLUMNS })
+  if (opened.isPlaced) await update($, paneOpenAtom, () => true)
+}
+
+/**
+ * Runs `load` from a timer, never awaited by the hook: Claude Code waits for
+ * session.start hooks before the first prompt, and features.py may take up to
+ * LIST_TIMEOUT_MS. A second schedule before the first ran replaces it, keeping
+ * the pane open if either asked for it.
+ */
+function schedule($: EngineInterface, startup: Startup, openPane: boolean): void {
+  startup.pending?.cancel()
+  startup.openPane ||= openPane
+  startup.pending = $.clock.after(0, () => {
+    const open = startup.openPane
+    startup.pending = undefined
+    startup.openPane = false
+    load($, startup.showPane, open).catch(err => $.ui.log(`Features pane: ${String(err)}`))
+  })
+}
+
 /** Runs one of this plugin's commands as if the person typed it. */
 async function runCommand($: EngineInterface, full: string, args: string): Promise<void> {
   const short = full.split(':').pop()
@@ -66,6 +108,16 @@ async function runCommand($: EngineInterface, full: string, args: string): Promi
   // As if the person typed `/<command> <args>`: a typed command is not
   // blocked by disable-model-invocation, and what it decides gets applied.
   await $.command.run({ command, args })
+}
+
+/** Whether the session root has a `.feature-dev` folder; true when it cannot tell. */
+async function hasStore($: EngineInterface): Promise<boolean> {
+  try {
+    const root = (await $.session.root()).replace(/\/+$/, '')
+    return await $.fs.exists(`${root}/.feature-dev`)
+  } catch {
+    return true
+  }
 }
 
 const pathOf = (f: Feature, kind: 'spec' | 'plan') => f.artifacts.find(a => a.kind === kind)?.path
@@ -128,17 +180,37 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The list scheduled after session.start, /clear, /resume or /branch.
+  const startup: Startup = { showPane, pending: undefined, openPane: false }
+
+  // Set at session.start, which fires again on a module reload: a `-p` run
+  // draws nothing, so it lists nothing after a resume either. Unset (no
+  // session.start heard by this instance) counts as interactive.
+  let isInteractive: boolean | undefined
+
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    if (e.isInteractive) {
-      // List first; an empty repository gets no pane at all (AC-22).
-      await refresh($)
-      // A failed list opens the pane too, so the person sees the error and Retry.
-      if (showPane && ((await read($, featuresAtom)).length > 0 || (await read($, errorAtom)) !== null)) {
-        const opened = await $.ui.open({ id: PANE_ID, title: PANE_TITLE, columns: PANE_COLUMNS })
-        if (opened.isPlaced) await update($, paneOpenAtom, () => true)
-      }
-    }
+    isInteractive = e.isInteractive
+    if (isInteractive) schedule($, startup, true)
+    return result
+  })
+
+  // /clear, /resume and /branch reset every `$.state` value to its default and
+  // session.start does not fire again. List again so the pane and the band are
+  // not left empty; a pane the person closed is not reopened. Both events are
+  // hooked: where the built-in guard loads, a classic.* hook of an installed
+  // mod does not run, and session.load needs 2.1.333.
+  // Lists after a vetoed swap too: the list is unchanged then, and the test kit
+  // cannot answer the `{ id }` that only core gives.
+  on('session.load', async ($, e, next) => {
+    const result = await next(e)
+    if (isInteractive !== false) schedule($, startup, false)
+    return result
+  })
+
+  on('classic.SessionStart', { source: ['clear', 'resume', 'fork'] }, async ($, e, next) => {
+    const result = await next(e)
+    if (isInteractive !== false) schedule($, startup, false)
     return result
   })
 
@@ -183,9 +255,12 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     if (e.agentId !== undefined) return result
     const before = await read($, featuresAtom)
-    await refresh($)
     const planning = planningThisTurn
     planningThisTurn = false
+    // A repository with no feature store: nothing to list, so no process run on
+    // every turn. The first /feature-dev:spec creates the folder.
+    if (before.length === 0 && !(await hasStore($))) return result
+    await refresh($)
     if (!autoPlan || planning || e.reason !== 'answer') return result
     const approved = newlyApproved(before, await read($, featuresAtom))
     const spec = approved && pathOf(approved, 'spec')

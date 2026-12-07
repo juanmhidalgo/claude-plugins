@@ -42,6 +42,7 @@ skills:
   - receiving-code-review
   - technical-decisions
   - coverage-gate
+background: false
 ---
 
 ## Context
@@ -108,6 +109,13 @@ review and the verification must start without.
 `Workflow(code-review:review)` allow rule. There is no in-session fallback:
 the workflow replaced review and verification one Agent call at a time, and
 Phase 4 edits files on the strength of that verification.
+
+**Interrupted is not failed.** A run that stopped before returning (paused at a usage limit,
+killed, the session restarted) is resumed before it is relaunched:
+`Workflow({ scriptPath: <the script path its tool result gave>, resumeFromRunId: <its runId>, args: <the same args> })`.
+With the same script and args, every agent that finished returns its cached result and only
+the rest run live, so finished verifiers are not paid for twice. Relaunch from scratch only
+when the runId or script path is gone.
 
 **At every effort level**, follow **`references/workflow-path.md` in the
 `branch-review` skill** for Phases 1 and 2 together, with scope

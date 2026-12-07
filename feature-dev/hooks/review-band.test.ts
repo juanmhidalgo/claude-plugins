@@ -31,6 +31,12 @@ type World = {
   deleteStderr?: string
   /** Every toast the mod raised. */
   toasts?: string[]
+  /** Whether `${ROOT}/.feature-dev` exists; true unless a test says otherwise. */
+  hasStore?: boolean
+  /** Panes the engine already holds (survived a /clear or a reload): id to isPlaced. */
+  panes?: Record<string, boolean>
+  /** The clock the mod's timers run on; `start` settles it. */
+  clock?: ReturnType<typeof mock.clock>
 }
 
 const BAND = {
@@ -70,12 +76,23 @@ function feature(slug: string, status: string, needsReview = false): Feature {
  * No fs.read handler is registered, so any read the mod makes throws.
  */
 function world(on: On, w: World): void {
+  w.clock = mock.clock(on)
   on('session.root', () => ({ value: ROOT }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
+  // Only core answers `{ id }` (the kit refuses one from a stub), so the swap
+  // answers as vetoed; the mod lists again either way.
+  on('session.load', () => ({ skip: 'test kit' }))
+  on('classic.SessionStart', () => ({}) as never)
   on('turn.complete', () => ({ text: '' }))
+  on('fs.exists', () => ({ value: w.hasStore !== false }))
+  on('ui.panes', () => ({
+    value: Object.entries(w.panes ?? {}).map(([id, isPlaced]) => ({ id, title: id, isShown: isPlaced, isFocused: false, isPlaced })),
+  }))
   on('ui.open', (_$, e) => {
     w.opens.push(e)
-    return { value: w.isPlaced === false ? { isPlaced: false as const, reason: 'too-narrow' as never } : { isPlaced: true as const } }
+    const isPlaced = w.isPlaced !== false
+    ;(w.panes ??= {})[e.id] = isPlaced
+    return { value: isPlaced ? { isPlaced: true as const } : { isPlaced: false as const, reason: 'too-narrow' as never } }
   })
   on('command.list', () => ({
     value: [
@@ -119,8 +136,10 @@ function threeFeatures(): World {
   }
 }
 
-async function start($: Engine): Promise<void> {
+/** Starts the session and runs the list it schedules. */
+async function start($: Engine, w: World): Promise<void> {
   await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  await w.clock!.settle()
 }
 
 async function endTurn($: Engine, agentId?: string, reason: 'answer' | 'aborted' = 'answer'): Promise<void> {
@@ -149,7 +168,7 @@ describe('feature sidebar', () => {
   test('session.start opens the Features pane and lists active features, then Done', async ($, on) => {
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     expect(w.opens).toEqual([{ id: 'features', title: 'Features', columns: 56 }])
     expect(w.runs).toHaveLength(1)
     const argv = w.runs[0]!.argv
@@ -176,7 +195,7 @@ describe('feature sidebar', () => {
     const w = threeFeatures()
     w.features = []
     world(on, w)
-    await start($)
+    await start($, w)
     expect(w.runs).toHaveLength(1)
     expect(w.opens).toEqual([])
 
@@ -190,7 +209,7 @@ describe('feature sidebar', () => {
   test('turn.complete refreshes the list for the main agent only', async ($, on) => {
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     w.features = [feature('newcomer', 'draft')]
 
@@ -211,7 +230,7 @@ describe('feature sidebar', () => {
       withPlan(feature('auth', 'implemented')),
     ]
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     expect(await buttons(ui)).toEqual(['select:billing', 'select:search', 'select:auth'])
 
@@ -236,7 +255,7 @@ describe('feature sidebar', () => {
     const w = threeFeatures()
     w.features = [withPlan(feature('billing', 'planned')), feature('search', 'running')]
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
 
     await ui.press({ key: 'select:billing' })
@@ -258,7 +277,7 @@ describe('feature sidebar', () => {
     w.features = [feature('a', 'running', true), feature('b', 'draft', true)]
     // No fs.write handler is registered: any write the mod made would throw.
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     const marked = async () => (await rows(ui)).filter(t => t.includes('needs review')).length
     expect(await marked()).toBe(2)
@@ -287,7 +306,7 @@ describe('feature sidebar', () => {
     const w = threeFeatures()
     w.features = [feature('a', 'running', true)]
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     expect((await rows(ui)).find(t => t.startsWith('a '))).toContain('needs review')
   })
@@ -295,7 +314,7 @@ describe('feature sidebar', () => {
   test('ac18: Delete asks first, then runs features.py delete (--force unless implemented)', async ($, on) => {
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     const deletes = () => w.runs.filter(r => r.argv[2] === 'delete').map(r => r.argv)
     const deleteLabel = async () => String((await ui.findAll({ type: 'Button' })).find(b => b.key === 'delete')?.props?.label)
@@ -322,7 +341,7 @@ describe('feature sidebar', () => {
     const w = threeFeatures()
     w.features.push(feature('stuck', 'halted'))
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     for (const slug of ['billing', 'stuck']) {
       await ui.press({ key: `select:${slug}` })
@@ -338,7 +357,7 @@ describe('feature sidebar', () => {
   test('ac18: changing the selection resets the delete confirmation', async ($, on) => {
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     await ui.press({ key: 'select:search' })
     await ui.press({ key: 'delete' })
@@ -353,7 +372,7 @@ describe('feature sidebar', () => {
     w.isPlaced = false
     w.features = [feature('a', 'running', true), feature('b', 'draft', true), feature('c', 'draft')]
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(BAND)
     const found = await ui.findAll({ type: 'Button' })
     expect(found).toHaveLength(1)
@@ -369,7 +388,7 @@ describe('feature sidebar', () => {
     w.isPlaced = false
     w.features = [feature('shipped', 'implemented', true)]
     world(on, w)
-    await start($)
+    await start($, w)
     const band = await $.ui.mount(BAND)
     expect(await band.find({ type: 'Button' })).toBeUndefined()
     const pane = await $.ui.mount(PANE)
@@ -384,7 +403,7 @@ describe('feature sidebar', () => {
     const w = threeFeatures()
     w.features = [feature('a', 'running', true)]
     world(on, w)
-    await start($)
+    await start($, w)
     expect(w.opens).toHaveLength(1)
     const ui = await $.ui.mount(BAND)
     expect(await ui.find({ type: 'Button' })).toBeUndefined()
@@ -395,7 +414,7 @@ describe('feature sidebar', () => {
     w.isPlaced = false
     w.features = [feature('a', 'running'), feature('b', 'draft')]
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(BAND)
     expect(await ui.find({ type: 'Button' })).toBeUndefined()
   })
@@ -404,7 +423,7 @@ describe('feature sidebar', () => {
     const w = threeFeatures()
     w.features = []
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(BAND)
     expect(await ui.find({ type: 'Button' })).toBeUndefined()
   })
@@ -414,7 +433,7 @@ describe('feature sidebar', () => {
     w.isPlaced = false
     w.features = [feature('a', 'running', true)]
     world(on, w)
-    await start($)
+    await start($, w)
     expect(w.opens).toEqual([])
     const band = await $.ui.mount(BAND)
     expect(await band.find({ type: 'Button' })).toBeUndefined()
@@ -425,7 +444,7 @@ describe('feature sidebar', () => {
   test('review_band and plan_after_approve both false register nothing', { options: { review_band: false, plan_after_approve: false } }, async ($, on) => {
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     expect(w.runs).toEqual([])
     expect(w.opens).toEqual([])
   })
@@ -435,7 +454,7 @@ describe('feature sidebar', () => {
     w.isPlaced = false
     w.features = [feature('a', 'running', true)]
     world(on, w)
-    await start($)
+    await start($, w)
     const shown = await $.ui.mount(BAND)
     expect(await shown.find({ type: 'Button' })).toBeDefined()
     const survey = await $.ui.mount({ ...BAND, props: { ...BAND.props, hasSurvey: true } })
@@ -451,7 +470,7 @@ describe('feature sidebar', () => {
       w.listFails = mode
       w.isPlaced = false
       world(on, w)
-      await start($)
+      await start($, w)
       expect(w.opens).toEqual([{ id: 'features', title: 'Features', columns: 56 }])
       const ui = await $.ui.mount(PANE)
       expect(await rows(ui)).toHaveLength(1)
@@ -471,7 +490,7 @@ describe('feature sidebar', () => {
     const w = threeFeatures()
     w.deleteStderr = 'cannot delete: locked'
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     await ui.press({ key: 'select:search' })
     await ui.press({ key: 'delete' })
@@ -485,7 +504,7 @@ describe('feature sidebar', () => {
     w.isPlaced = false
     w.features = [feature('a', 'running', true)]
     world(on, w)
-    await start($)
+    await start($, w)
     const band = await $.ui.mount(BAND)
     expect(await band.find({ type: 'Button' })).toBeDefined()
     w.listFails = 'exit'
@@ -500,7 +519,7 @@ describe('feature sidebar', () => {
     const w = threeFeatures()
     w.features = [feature('fresh', 'approved'), withPlan(feature('planned', 'approved')), feature('search', 'draft')]
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     await ui.press({ key: 'select:planned' })
     expect(await buttons(ui)).not.toContain('plan')
@@ -517,12 +536,120 @@ describe('feature sidebar', () => {
   test('pressing the selected row again collapses its actions', async ($, on) => {
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     const ui = await $.ui.mount(PANE)
     await ui.press({ key: 'select:search' })
     expect(await buttons(ui)).toContain('dismiss')
     await ui.press({ key: 'select:search' })
     expect(await buttons(ui)).not.toContain('dismiss')
+  })
+})
+
+describe('session lifecycle', () => {
+  test('session.start returns before the list runs; the list and the pane come from a timer', async ($, on) => {
+    const w = threeFeatures()
+    world(on, w)
+    await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+    expect(w.runs).toEqual([])
+    expect(w.opens).toEqual([])
+    await w.clock!.settle()
+    expect(w.runs).toHaveLength(1)
+    expect(w.opens).toHaveLength(1)
+  })
+
+  test('a non-interactive session.start lists nothing and opens nothing', async ($, on) => {
+    const w = threeFeatures()
+    world(on, w)
+    await $.session.start({ cwd: ROOT, surface: null, isInteractive: false })
+    await w.clock!.settle()
+    await $.classic.SessionStart({ source: 'resume' } as never)
+    await w.clock!.settle()
+    expect(w.runs).toEqual([])
+    expect(w.opens).toEqual([])
+  })
+
+  test('session.start twice opens the pane once', async ($, on) => {
+    const w = threeFeatures()
+    world(on, w)
+    // Back to back, before the timer runs: one list, one open.
+    await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+    await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+    await w.clock!.settle()
+    expect(w.runs).toHaveLength(1)
+    expect(w.opens).toHaveLength(1)
+    // Later, with the pane up: the list runs again, the pane is not reopened.
+    await start($, w)
+    expect(w.runs).toHaveLength(2)
+    expect(w.opens).toHaveLength(1)
+  })
+
+  test('a pane the engine already holds is not reopened at session.start, and the band stays hidden', async ($, on) => {
+    const w = threeFeatures()
+    w.panes = { features: true }
+    world(on, w)
+    await start($, w)
+    expect(w.opens).toEqual([])
+    const band = await $.ui.mount(BAND)
+    expect(await band.find({ type: 'Button' })).toBeUndefined()
+  })
+
+  // Each test starts with `$.state` at its defaults, which is how /clear leaves
+  // it; the pane survives in the engine's record.
+  test('after /clear the pane lists the features again, with one list run and no reopen', async ($, on) => {
+    const w = threeFeatures()
+    w.panes = { features: true }
+    world(on, w)
+    await $.session.load({ messages: [] } as never)
+    await $.classic.SessionStart({ source: 'clear' } as never)
+    await w.clock!.settle()
+    expect(w.runs).toHaveLength(1)
+    expect(w.opens).toEqual([])
+    const ui = await $.ui.mount(PANE)
+    const text = await rows(ui)
+    expect(text.some(t => t.startsWith('billing '))).toBe(true)
+    expect(text.some(t => t.startsWith('search '))).toBe(true)
+    // The pane is up, so the band stays hidden although billing needs review.
+    const band = await $.ui.mount(BAND)
+    expect(await band.find({ type: 'Button' })).toBeUndefined()
+  })
+
+  test('session.load alone repopulates (the guard can skip classic.* hooks)', async ($, on) => {
+    const w = threeFeatures()
+    w.isPlaced = false
+    world(on, w)
+    await $.session.load({ id: 'other' } as never)
+    await w.clock!.settle()
+    expect(w.runs).toHaveLength(1)
+    // No pane after a resume unless the person opens it: the band offers it.
+    expect(w.opens).toEqual([])
+    const band = await $.ui.mount(BAND)
+    expect(String((await band.find({ type: 'Button' }))?.props?.label)).toBe('1 need review · Features')
+  })
+
+  test('classic.SessionStart at startup or after compaction lists nothing', async ($, on) => {
+    const w = threeFeatures()
+    world(on, w)
+    await $.classic.SessionStart({ source: 'startup' } as never)
+    await $.classic.SessionStart({ source: 'compact' } as never)
+    await w.clock!.settle()
+    expect(w.runs).toEqual([])
+  })
+
+  test('turn.complete runs no list in a repository without .feature-dev', async ($, on) => {
+    const w = threeFeatures()
+    w.features = []
+    w.hasStore = false
+    world(on, w)
+    await start($, w)
+    expect(w.runs).toHaveLength(1)
+    await endTurn($)
+    await endTurn($)
+    expect(w.runs).toHaveLength(1)
+    // The first spec creates the folder: the next turn lists again.
+    w.hasStore = true
+    w.features = [feature('first', 'draft')]
+    await endTurn($)
+    expect(w.runs).toHaveLength(2)
   })
 })
 
@@ -536,14 +663,13 @@ describe('plan after approve', () => {
   })
 
   test('a turn that approves a draft spec queues explore-plan on it once the turn is over', async ($, on) => {
-    const clock = mock.clock(on)
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     w.features = w.features.map(f => (f.slug === 'search' ? feature('search', 'approved') : f))
     await endTurn($)
     expect(w.commands).toEqual([])
-    await clock.advance(1)
+    await w.clock!.advance(1)
     expect(w.commands).toEqual([
       { command: 'feature-dev:explore-plan', args: '.feature-dev/features/search/SPEC-search.md' },
     ])
@@ -551,43 +677,40 @@ describe('plan after approve', () => {
 
     // The next turn sees it approved already: nothing is queued again.
     await endTurn($)
-    await clock.advance(1)
+    await w.clock!.advance(1)
     expect(w.commands).toHaveLength(1)
   })
 
   test('the turn explore-plan ran in does not queue a second run', async ($, on) => {
-    const clock = mock.clock(on)
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     await $.command.run({ command: 'feature-dev:explore-plan', args: '.feature-dev/features/search/SPEC-search.md' } as never)
     w.features = w.features.map(f => (f.slug === 'search' ? feature('search', 'approved') : f))
     await endTurn($)
-    await clock.advance(1)
+    await w.clock!.advance(1)
     expect(w.commands).toHaveLength(1)
   })
 
   test('an aborted turn and a subagent turn queue nothing', async ($, on) => {
-    const clock = mock.clock(on)
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     w.features = w.features.map(f => (f.slug === 'search' ? feature('search', 'approved') : f))
     await endTurn($, 'agent-1')
     await endTurn($, undefined, 'aborted')
-    await clock.advance(1)
+    await w.clock!.advance(1)
     expect(w.commands).toEqual([])
   })
 
   test('plan_after_approve false keeps the pane but queues nothing', { options: { plan_after_approve: false } }, async ($, on) => {
-    const clock = mock.clock(on)
     const w = threeFeatures()
     world(on, w)
-    await start($)
+    await start($, w)
     expect(w.opens).toHaveLength(1)
     w.features = w.features.map(f => (f.slug === 'search' ? feature('search', 'approved') : f))
     await endTurn($)
-    await clock.advance(1)
+    await w.clock!.advance(1)
     expect(w.commands).toEqual([])
   })
 

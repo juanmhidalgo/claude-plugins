@@ -14,6 +14,7 @@ allowed-tools:
   - Bash(gh pr list *)
   - Bash(gh pr diff *)
   - AskUserQuestion
+background: false
 ---
 
 # Code Extraction
