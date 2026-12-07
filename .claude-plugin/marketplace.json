@@ -100,7 +100,7 @@
       "name": "second-opinion",
       "source": "./second-opinion",
       "description": "Get second opinions from external AIs (Codex, Gemini, Copilot, Claude) on code reviews, architecture decisions, and implementation approaches",
-      "version": "1.3.2",
+      "version": "1.4.0",
       "author": {
         "name": "Juan M. Hidalgo"
       },
@@ -111,7 +111,7 @@
       "name": "ship",
       "source": "./ship",
       "description": "End-to-end shipping workflow: smart staging with change cohesion analysis, conventional commits, test gates, push, and optional PR creation",
-      "version": "2.2.2",
+      "version": "2.3.0",
       "author": {
         "name": "Juan M. Hidalgo"
       },
@@ -177,7 +177,7 @@
       "name": "retro",
       "source": "./retro",
       "description": "Session retrospectives from Claude Code logs: measured cost and friction (denials, hook blocks, slow turns, tool errors) routed into concrete config changes",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "author": {
         "name": "Juan M. Hidalgo"
       },
@@ -199,7 +199,7 @@
       "name": "plugin-recorder",
       "source": "./plugin-recorder",
       "description": "Mod that records metadata-only plugin runs (commands, skills, subagents, turn durations) per session, shows a progress band while subagents run, and flags failed subagent calls at once",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "author": {
         "name": "Juan M. Hidalgo"
       },
@@ -210,7 +210,7 @@
       "name": "test-progress",
       "source": "./test-progress",
       "description": "Mod that shows a band above the prompt while a test command runs: live pytest counts from a progress file, elapsed time, and a summary row until the next prompt",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "author": {
         "name": "Juan M. Hidalgo"
       },

@@ -8,6 +8,9 @@ Claude runs a test command through the Bash tool:
 🧪 go test · running 1m10s                          # any other runner, or no progress file
 ```
 
+In the desktop app and other surfaces that draw mods, the counted case is a progress
+bar element (`pytest 412/980` over the bar) with `3 failed · 1m10s` under it.
+
 When the command ends, the band turns into a summary row that stays until your next
 prompt (or until you press **Dismiss**):
 
@@ -16,13 +19,32 @@ prompt (or until you press **Dismiss**):
 🧪 cargo test done · exit code 101 · 2m10s          # counts unknown
 ```
 
-The failed count is drawn in red. The band sits **above** whatever the engine or other
-plugins draw in that slot; it does not replace them, and it does not touch your status
-line, so an existing status line segment for tests keeps working alongside it.
+The failed count, and the bar once a test has failed, are drawn in the theme's error
+color. The band is this mod's own row above the prompt; it does not replace what the
+engine or other mods draw there, and it does not touch your status line, so an existing
+status line segment for tests keeps working alongside it.
+
+When a run that took more than a minute ends while the terminal window is in the
+background, you get one desktop notification with the summary, sent through your
+[`preferredNotifChannel`](https://code.claude.com/docs/en/settings-reference#preferrednotifchannel).
+A terminal that does not report its focus gets none; the summary row is always there.
+
+## Install
+
+```
+/plugin marketplace add juanmhidalgo/claude-plugins
+/plugin install test-progress@juanmhidalgo-plugins
+```
+
+or in one step:
+
+```
+/plugin install test-progress --marketplace juanmhidalgo/claude-plugins
+```
 
 ## Needs
 
-- Claude Code **2.1.287+** (hooks modules / mods).
+- Claude Code **2.1.323+** (`engines` in `plugin.json`; older clients do not load it).
 - The **terminal CLI**. The band is drawn on the terminal surface (and the desktop Code
   tab); `claude -p` and the VS Code extension run the hooks but draw nothing.
 - For live counts: the bundled **pytest plugin** (below). Without it the band shows the
@@ -96,7 +118,8 @@ Mods are **unsandboxed JavaScript running with your user's permissions** inside 
 Claude Code process. This one reads `TMPDIR`, lists `$TMPDIR` and `/tmp`, and reads only
 `claude-<uid>/test-progress/<session-id>.progress` there. It reads the Bash tool's
 output text in memory to parse pytest's summary line, and keeps only the counts. It
-writes nothing. `claude plugin validate test-progress` lists exactly what it hooks and
+reads the engine's terminal-focus value and may send one desktop notification with the
+run's summary. It writes nothing. `claude plugin validate test-progress` lists exactly what it hooks and
 calls. Read `hooks/` before installing, as you would any code you run.
 
 ## Development

@@ -1,0 +1,4 @@
+{
+  "description": "ship's CI band: a progress bar above the prompt while the /ship watcher waits on a PR's checks",
+  "modules": ["./register.tsx"]
+}

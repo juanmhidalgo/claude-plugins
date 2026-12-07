@@ -14,14 +14,19 @@ import {
   detectRunner,
   isCurrent,
   latestRun,
+  notifyText,
   parseExitCode,
   parseProgress,
   parsePytestSummary,
   runningSegments,
+  runningView,
+  shouldNotify,
   summarySegments,
 } from './lib'
 
 const BAND = atom({ plugin: 'test-progress', key: 'band' } as const, EMPTY_BAND)
+// Read-only, owned by the engine (2.1.333+): whether the terminal window has the focus.
+const FOCUS = { plugin: 'engine', key: 'focus' } as const
 
 const TICK_MS = 1_000
 const CLAUDE_DIR = /^claude-\d+$/
@@ -80,6 +85,18 @@ async function tick($: EngineInterface): Promise<void> {
   } catch {
     // A failed poll only costs one frame of the band.
   }
+}
+
+/**
+ * One desktop notification when a long run ends while the terminal is in the
+ * background. Not awaited: the person's Notification hooks run first and may
+ * take a while, and the tool result must not wait for them. When nothing goes
+ * out, the summary row in the band is the only report: no toast.
+ */
+async function notifyIfAway($: EngineInterface, summary: TestSummary): Promise<void> {
+  const { value: focus } = await $.state.get(FOCUS)
+  if (!shouldNotify(summary, focus)) return
+  void $.ui.notify(notifyText(summary), { title: `test-progress: ${summary.runner}` }).catch(() => {})
 }
 
 type BashResult = { stdout?: string; interrupted?: boolean; backgroundTaskId?: string }
@@ -153,6 +170,7 @@ export const register: Register = on => {
         delete running[id]
         return { running, summary: summary ?? b.summary }
       })
+      if (summary) await notifyIfAway($, summary)
     } catch {
       // The band must never cost the tool call its result.
     }
@@ -170,32 +188,50 @@ export const register: Register = on => {
     if (e.props.hasSurvey) return next(e)
     const band: TestBand = await read($, BAND)
     const run = latestRun(band)
-    const segments = run ? runningSegments(run, await $.clock.now()) : band.summary ? summarySegments(band.summary) : null
+    const now = await $.clock.now()
+    // The terminal keeps one line (a text bar): a Progress there takes two
+    // full-width lines and the band would change height mid-run. Other
+    // surfaces draw the Progress element natively.
+    const isTerminal = e.surface === 'terminal'
+    const view = run && !isTerminal ? runningView(run, now) : null
+    const segments = run
+      ? (view ? view.segments : runningSegments(run, now))
+      : band.summary ? summarySegments(band.summary) : null
     if (!segments) return next(e)
 
-    // Draw above whatever the plugins beneath and the engine draw, never instead.
-    const below = await next(e)
-    const { Box, Text, Button } = $.ui.resolve(e)
-    return (
-      <Box flexDirection="column">
-        <Box key="test-progress">
-          <Box key="test-progress-line">
-            {segments.map((s, i) => (
-              <Text key={`seg-${i}`} color={s.color} dimColor={s.color ? undefined : true} wrap="truncate">
-                {s.text}
-              </Text>
-            ))}
-          </Box>
-          {run ? null : (
-            <Text key="sep"> </Text>
-          )}
-          {run ? null : (
-            <Button key="dismiss" role="dismiss" dimColor onPress={() => update($, BAND, b => ({ ...b, summary: null }))}>
-              Dismiss
-            </Button>
-          )}
+    // Since 2.1.323 (the engines floor) each mod draws its own row of the band,
+    // so this tree replaces nothing and `next(e)` is not kept.
+    const { Box, Text, Button, Progress } = $.ui.resolve(e)
+    const line = (
+      <Box key="test-progress-line">
+        {segments.map((s, i) => (
+          <Text key={`seg-${i}`} color={s.color} dimColor={s.color ? undefined : true} wrap="truncate">
+            {s.text}
+          </Text>
+        ))}
+      </Box>
+    )
+    // Off the terminal, with counts: the runner and done/total, a bar, then the
+    // failed count and elapsed time. A Progress with no value is not used for
+    // runs without counts: it draws a static `Running…` (no spinner in the
+    // terminal band on 2.1.337), so the text line with the elapsed time stays.
+    if (view?.meter) {
+      return (
+        <Box key="test-progress" flexDirection="column">
+          <Progress key="test-progress-bar" {...view.meter} />
+          {line}
         </Box>
-        {below}
+      )
+    }
+    return (
+      <Box key="test-progress">
+        {line}
+        {run ? null : <Text key="sep"> </Text>}
+        {run ? null : (
+          <Button key="dismiss" role="dismiss" dimColor onPress={() => update($, BAND, b => ({ ...b, summary: null }))}>
+            Dismiss
+          </Button>
+        )}
       </Box>
     )
   })

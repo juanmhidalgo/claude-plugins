@@ -56,6 +56,12 @@ Once the branch has a PR, `/ship` starts `gh feedback watch` in the background a
 
 Draft PRs are watched for CI only. Without the `code-review` plugin, `/ship` stops and tells you to run the pipeline yourself.
 
+While the watcher runs, a band above the prompt shows `PR #<n> checks` with a bar of finished checks (red when one failed), polled with `gh pr checks` once a minute; a terminal notification goes out when every check has finished. The band needs Claude Code 2.1.287 or later and draws only in the terminal app, not in `claude -p` or the VS Code extension; the skill works the same without it. It stops when the checks finish, after 30 minutes, or when the session ends.
+
+**Cloud, Agent SDK and `claude -p` runs**: a background command there has a shorter default time limit, and an SDK session ends background commands once its host goes away. Set `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS=1800000` (or more) so the 30-minute watcher is not killed first (in `claude -p`, `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` bounds the wait too). A watcher killed before it printed its result is reported as `CI: pending` with `gh pr checks <n>`, and not relaunched.
+
+**From `/loop` or a scheduled task**: since Claude Code 2.1.325 these ask before running a skill that declares `allowed-tools`, which `/ship` does. To run it unattended, add `Skill(ship:ship)` to `permissions.allow`.
+
 ## Sibling Session Notification
 
 After a successful push to the default branch, `/ship` looks for other live Claude Code sessions working on the same repository (e.g., parallel worktrees) via [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging) and sends each one a short heads-up: what landed and whether rebasing is advisable. Best-effort by design — it's skipped for feature-branch pushes, with `--no-notify`, or when messaging isn't available (Claude Code < v2.1.224, Bedrock/Vertex/Foundry), and it can never fail the ship workflow.
@@ -70,7 +76,7 @@ After a successful push to the default branch, `/ship` looks for other live Clau
 - A git remote
 - Phase 1 runs `scripts/ship-preflight.sh`; exit codes in the script header, tests in `tests/test-ship-preflight.sh`
 - Optional: Copilot code review enabled on the repo (skip the request with `--skip-copilot-review`)
-- Optional: the `code-review` plugin, for the hand-off of Copilot's comments to `/code-review:pipeline`
+- Optional: the `code-review` plugin, for the hand-off of Copilot's comments to `/code-review:pipeline`. Listed under `optionalDependencies`, so Claude Code 2.1.331 or later installs it with `ship`; it can be disabled or uninstalled on its own
 - The `gh-feedback` extension, for the watcher: `gh extension install juanmhidalgo/gh-feedback`. Without it `/ship` stops after the PR and tells you how to check CI
 - No MCP servers or browser
 

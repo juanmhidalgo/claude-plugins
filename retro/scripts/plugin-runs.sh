@@ -17,6 +17,10 @@
 #   plugin-runs.sh <plugin> --project <base> # only one project basename
 #   plugin-runs.sh --list                    # plugins seen in the recordings
 #
+# Also tolerated: rotated files (<sid>.<ts>.jsonl), a second session.start row for
+# the same sid (after /clear), subagent status "lost" (counted as a failure), and
+# {ev:"stop", source, via, turnRunning} rows (summarized under STOPS).
+#
 # Env: PLUGIN_RECORDER_DIR overrides where the sessions/*.jsonl files are read from.
 # Exit: 0 with a notice when plugin-recorder has recorded nothing (not installed).
 #
@@ -38,7 +42,7 @@ while [[ $# -gt 0 ]]; do
         --days)    DAYS="${2:?--days needs a number}"; shift 2 ;;
         --project) ONLY_PROJECT="${2:?--project needs a basename}"; shift 2 ;;
         --list)    LIST=true; shift ;;
-        --help|-h) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)        die "unknown argument: $1 (try --help)" ;;
         *)         PLUGIN="$1"; shift ;;
     esac
@@ -81,6 +85,8 @@ fi
 
 stream | jq -rn --arg p "${PLUGIN}" --arg cutoff "${CUTOFF}" --arg only "${ONLY_PROJECT}" '
   def mine: ((.plugin // "") == $p) or ((.ctx // "") | startswith($p + ":"));
+  # "lost": the subagent never reported back (newer plugin-recorder); a failure too.
+  def failed: .status == "error" or .status == "denied" or .status == "lost";
   def dur: (. / 1000 | floor) as $s
     | if $s >= 3600 then "\($s/3600|floor)h\(($s%3600)/60|floor|tostring|if length<2 then "0"+. else . end)m"
       elif $s >= 60 then "\($s/60|floor)m\($s%60|tostring|if length<2 then "0"+. else . end)s"
@@ -96,9 +102,11 @@ stream | jq -rn --arg p "${PLUGIN}" --arg cutoff "${CUTOFF}" --arg only "${ONLY_
   | ($rows | map(select(mine))) as $m
   | ($m | map(select(.ev == "invoke"))) as $inv
   | ($m | map(select(.ev == "agent" or .ev == "agent.spawn"))) as $ag
-  | ($ag | map(select(.status == "error" or .status == "denied"))) as $fail
+  | ($ag | map(select(failed))) as $fail
   | ($m | map(select(.ev == "turn" and .agentId == null))) as $main
   | ($m | map(select(.ev == "turn" and .agentId != null))) as $sub
+  | ($m | map(.sid) | unique) as $msids
+  | ($rows | map(select(.ev == "stop" and ((.sid as $s | $msids | index($s)) != null)))) as $stops
 
   | "Plugin: \($p)   (plugin-recorder, \($all | map(.sid) | unique | length) sessions read"
     + (if $cutoff != "" then ", since \($cutoff)Z" else "" end)
@@ -113,11 +121,14 @@ stream | jq -rn --arg p "${PLUGIN}" --arg cutoff "${CUTOFF}" --arg only "${ONLY_
     "-- SUBAGENT CALLS (by subagent_type) --",
     (if ($ag|length) == 0 then "  (none recorded)" else
       ($ag | group_by(.subagent_type) | sort_by(-length)[]
-        | "  \(.[0].subagent_type): \(length) calls, "
+        # A "lost" row closes an earlier background call; it is not a call of its own.
+        | (map(select(.status != "lost"))) as $calls
+        | "  \(.[0].subagent_type): \($calls | length) calls, "
           + "\(map(select(.status == "completed")) | length) ok, "
           + "\(map(select(.status == "async_launched")) | length) background, "
           + "\(map(select(.status == "error")) | length) error, "
-          + "\(map(select(.status == "denied")) | length) denied  |  \(map(select(.ev == "agent")) | stats)") end),
+          + "\(map(select(.status == "denied")) | length) denied, "
+          + "\(map(select(.status == "lost")) | length) lost  |  \($calls | map(select(.ev == "agent")) | stats)") end),
     "",
     "-- SPAWN / CALL FAILURES: \($fail | length) --",
     ($fail | sort_by(.ts)[] | "  \(.ts)  \(.project)  \(.subagent_type)  \(.status)  session \(.sid)"),
@@ -133,6 +144,14 @@ stream | jq -rn --arg p "${PLUGIN}" --arg cutoff "${CUTOFF}" --arg only "${ONLY_
       ($m | group_by(.project) | sort_by(-length)[]
         | "  \(.[0].project): \(map(.sid) | unique | length) sessions, "
           + "\(map(select(.ev == "invoke")) | length) invocations, "
-          + "\(map(select(.ev == "agent")) | length) subagent calls, "
-          + "\(map(select(.status == "error" or .status == "denied")) | length) failures") end)
+          + "\(map(select(.ev == "agent" and .status != "lost")) | length) subagent calls, "
+          + "\(map(select(failed)) | length) failures") end),
+    "",
+    # Stop records (newer plugin-recorder): how turns in the sessions where this
+    # plugin ran were stopped, by source and route. Absent in older recordings.
+    "-- STOPS: \($stops | length) in sessions where it ran --",
+    ($stops | group_by([.source, .via]) | sort_by(-length)[]
+      | "  \(length)x  \(.[0].source // "?")"
+        + (if .[0].via then " via \(.[0].via)" else "" end)
+        + "  (\(map(select(.turnRunning == true)) | length) while a turn ran)")
 '

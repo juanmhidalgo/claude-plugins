@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.3.0] - 2026-12-07
+
+### Added
+- **A CI band while the watcher runs** (`hooks/register.tsx`, a mod). When `/ship` starts `gh feedback watch <n>` in the background, a band above the prompt shows a `Progress` labelled `PR #<n> checks` with finished/total checks, in the error color once one fails. It polls `gh pr checks <n> --json bucket,name` 5 s after the watcher starts and then once a minute, sends one `$.ui.notify` when every check has finished, and stops then, after 30 minutes (the watcher's cap) or at session end. When `gh` fails or reports no checks yet the band is hidden and the next poll tries again. A repeated watch call or a `session.start` reuses the running poller. State lives in `$.state` only (`types/index.d.ts`); tests in `tests/ci-band.test.ts` (mock clock, stubbed `$.process.run`). **Why:** for up to 30 minutes after the PR the user saw nothing. No `engines` field: the skill keeps working on clients that do not load mods.
+- `optionalDependencies: ["code-review"]` in `plugin.json` (Claude Code 2.1.331): installs the plugin that Phase 8 hands Copilot's comments to. The skill still falls back when it is missing.
+- `background: false` in the skill's frontmatter (2.1.337): Desktop, cloud and Remote Control's "Run in background" would move `/ship` out of the conversation, and it asks questions with AskUserQuestion.
+
+### Changed
+- **Phase 8 has a row for a watcher that exited without its final block** (killed by a background time limit, or by an SDK/cloud host going away; 2.1.328, 2.1.333, 2.1.336): report `CI: pending` with `gh pr checks <n>`, and do not relaunch the watcher.
+- README: cloud/SDK runs need `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS>=1800000` for the 30-minute watcher; `/loop` and scheduled tasks ask before running `/ship` (2.1.325) unless `Skill(ship:ship)` is in `permissions.allow`; the CI band.
+
 ## [2.2.2] - 2026-11-04
 
 ### Fixed

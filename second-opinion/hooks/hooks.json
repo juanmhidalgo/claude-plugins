@@ -1,0 +1,4 @@
+{
+  "description": "second-opinion mod: a band above the prompt while an ask-*.sh call runs",
+  "modules": ["./register.ts"]
+}

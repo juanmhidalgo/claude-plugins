@@ -11,6 +11,9 @@ import {
   parsePytestSummary,
   progressBar,
   runningSegments,
+  runningView,
+  shouldNotify,
+  notifyText,
   summarySegments,
 } from '../hooks/lib'
 
@@ -115,13 +118,21 @@ describe('lib', () => {
   test('band text', async () => {
     const run = { runner: 'pytest', startedAt: 0, progress: null }
     expect(joinSegments(runningSegments(run, 70_000))).toBe('🧪 pytest · running 1m10s')
+    const line = runningSegments({ ...run, progress: { runner: 'pytest', done: 700, total: 1000, failed: 3, startedEpoch: 0 } }, 70_000)
+    expect(joinSegments(line)).toBe('🧪 pytest ███████░░░ 700/1000 · 3 failed · 1m10s')
+    expect(line.find(s => s.text === '3 failed')?.color).toBe('error')
+
+    const idle = runningView(run, 70_000)
+    expect(idle.meter).toBe(null)
+    expect(joinSegments(idle.segments)).toBe('🧪 pytest · running 1m10s')
     const progress = { runner: 'pytest', done: 700, total: 1000, failed: 3, startedEpoch: 0 }
-    const busy = runningSegments({ ...run, progress }, 70_000)
-    expect(joinSegments(busy)).toBe('🧪 pytest ███████░░░ 700/1000 · 3 failed · 1m10s')
-    expect(busy.find(s => s.text === '3 failed')?.color).toBe('red')
-    expect(joinSegments(runningSegments({ ...run, progress: { ...progress, failed: 0 } }, 1_000))).toBe(
-      '🧪 pytest ███████░░░ 700/1000 · 1s',
-    )
+    const busy = runningView({ ...run, progress }, 70_000)
+    expect(busy.meter).toEqual({ label: 'pytest', value: 700, max: 1000, valueText: '700/1000', color: 'error' })
+    expect(joinSegments(busy.segments)).toBe('3 failed · 1m10s')
+    expect(busy.segments.find(s => s.text === '3 failed')?.color).toBe('error')
+    const clean = runningView({ ...run, progress: { ...progress, failed: 0 } }, 1_000)
+    expect(clean.meter).toEqual({ label: 'pytest', value: 700, max: 1000, valueText: '700/1000' })
+    expect(joinSegments(clean.segments)).toBe('1s')
 
     const base = { runner: 'pytest', outcome: 'done' as const, exitCode: 1, durationMs: 130_000, errors: 0 }
     expect(joinSegments(summarySegments({ ...base, passed: 977, failed: 3 }))).toBe(
@@ -133,6 +144,18 @@ describe('lib', () => {
     expect(
       joinSegments(summarySegments({ ...base, outcome: 'background', passed: null, failed: null, errors: null })),
     ).toBe('🧪 pytest · started in background')
+  })
+
+  test('notifies only for a long finished run while the terminal is in the background', async () => {
+    const s = { runner: 'pytest', outcome: 'done' as const, exitCode: 1, durationMs: 130_000, passed: 977, failed: 3, errors: 0 }
+    expect(shouldNotify(s, 'blurred')).toBe(true)
+    expect(shouldNotify(s, 'focused')).toBe(false)
+    expect(shouldNotify(s, 'unknown')).toBe(false)
+    expect(shouldNotify(s, undefined)).toBe(false)
+    expect(shouldNotify({ ...s, durationMs: 60_000 }, 'blurred')).toBe(false)
+    expect(shouldNotify({ ...s, outcome: 'interrupted' }, 'blurred')).toBe(false)
+    expect(shouldNotify({ ...s, outcome: 'backgrounded' }, 'blurred')).toBe(false)
+    expect(notifyText(s)).toBe('pytest done · 977 passed · 3 failed · 2m10s')
   })
 })
 
@@ -171,13 +194,30 @@ const PROPS = {
   view: {},
 }
 
-const bandText = async ($: Parameters<TestBody>[0]): Promise<string | undefined> => {
-  const ui = await $.ui.mount({ plugin: 'test-progress', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
+type Surface = 'terminal' | 'desktop'
+
+const bandText = async ($: Parameters<TestBody>[0], surface: Surface = 'terminal'): Promise<string | undefined> => {
+  const ui = await $.ui.mount({ plugin: 'test-progress', surface, component: 'AbovePrompt', props: PROPS })
   const row = await ui.find({ key: 'test-progress-line' })
-  const engine = await ui.find({ key: 'engine' })
+  const keys = (await ui.findAll({ type: 'Box' })).map(b => b.key)
   await ui.unmount()
-  expect(engine).toBeDefined() // the band sits above the engine's, never instead
+  // Each mod has its own row (2.1.323+): the engine's stays, under this one.
+  expect(keys).toContain('engine')
+  if (row) expect(keys.indexOf('test-progress')).toBeLessThan(keys.indexOf('engine'))
   return row?.text
+}
+
+/**
+ * The fill of the Progress bar drawn, or undefined when there is none. The
+ * test kit expands a Progress that has a value into Boxes on every surface:
+ * a label line, a track, and the fill inside it.
+ */
+const fillOf = async ($: Parameters<TestBody>[0], surface: Surface): Promise<Record<string, unknown> | undefined> => {
+  const ui = await $.ui.mount({ plugin: 'test-progress', surface, component: 'AbovePrompt', props: PROPS })
+  const boxes = await ui.findAll({ type: 'Box' })
+  await ui.unmount()
+  const fill = boxes.find(b => typeof b.props.width === 'string' && b.props.width !== '100%' && b.props.backgroundColor)
+  return fill && { width: fill.props.width, backgroundColor: fill.props.backgroundColor }
 }
 
 describe('band', () => {
@@ -209,16 +249,24 @@ describe('band', () => {
     const call = $.tool.call({ tool: 'Bash', command: 'uv run pytest -q', description: 'Run tests' })
     await isReached
     expect(await bandText($)).toBe('🧪 pytest · running 0s')
+    expect(await bandText($, 'desktop')).toBe('🧪 pytest · running 0s')
+    expect(await fillOf($, 'desktop')).toBe(undefined)
 
     w.files.set(FILE, `pytest\t412\t980\t3\t${NOW / 1000}\n`)
     await w.clock.advance(70_000)
+    // Terminal: one text line, no Progress element.
     expect(await bandText($)).toBe('🧪 pytest ████░░░░░░ 412/980 · 3 failed · 1m10s')
+    expect(await fillOf($, 'terminal')).toBe(undefined)
+    // Desktop: a Progress bar (in the error color), the failed count and elapsed time under it.
+    expect(await bandText($, 'desktop')).toBe('3 failed · 1m10s')
+    expect(await fillOf($, 'desktop')).toEqual({ width: '42%', backgroundColor: 'error' })
 
     w.files.delete(FILE)
     await w.clock.advance(60_000)
     release()
     await call
     expect(await bandText($)).toBe('🧪 pytest done · 977 passed · 3 failed · 2m10s')
+    expect(await bandText($, 'desktop')).toBe('🧪 pytest done · 977 passed · 3 failed · 2m10s')
 
     await $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
     expect(await bandText($)).toBe(undefined)
@@ -249,6 +297,58 @@ describe('band', () => {
     await ui.press({ key: 'dismiss' })
     await ui.unmount()
     expect(await bandText($)).toBe(undefined)
+  })
+
+  test('a long run that ends while the terminal is in the background notifies once', async ($, on) => {
+    const w = world(on)
+    let focus: 'focused' | 'blurred' = 'blurred'
+    on('state.get', { plugin: 'engine', key: 'focus' }, () => ({ value: { value: focus, version: 1 } }))
+    const sent: Array<{ text: string; title: string | undefined }> = []
+    on('ui.notify', ($, e) => {
+      sent.push({ text: e.text, title: e.title })
+      return { value: { isSent: true as const, channel: 'kitty' } }
+    })
+    const toasts: string[] = []
+    on('ui.toast', ($, e) => {
+      toasts.push(String(e.text))
+      return { value: undefined }
+    })
+    on('tool.call', { tool: 'Bash' }, async () => {
+      await w.clock.sleep(90_000)
+      return { result: { stdout: '===== 2 failed, 10 passed in 90.00s =====', stderr: '', interrupted: false } }
+    })
+    const run = async (cmd: string): Promise<void> => {
+      const call = $.tool.call({ tool: 'Bash', command: cmd, description: 'Run tests' })
+      await w.clock.advance(90_000)
+      await call
+      await w.clock.advance(0)
+    }
+
+    await run('pytest')
+    expect(sent).toEqual([{ text: 'pytest done · 10 passed · 2 failed · 1m30s', title: 'test-progress: pytest' }])
+
+    focus = 'focused'
+    await run('pytest')
+    expect(sent).toHaveLength(1)
+    expect(toasts).toEqual([])
+  })
+
+  test('a short run never notifies', async ($, on) => {
+    const w = world(on)
+    on('state.get', { plugin: 'engine', key: 'focus' }, () => ({ value: { value: 'blurred', version: 1 } }))
+    let sent = 0
+    on('ui.notify', () => {
+      sent++
+      return { value: { isSent: true as const, channel: 'kitty' } }
+    })
+    on('tool.call', { tool: 'Bash' }, async () => {
+      await w.clock.sleep(5_000)
+      return { result: { stdout: '1 passed in 5.00s', stderr: '', interrupted: false } }
+    })
+    const call = $.tool.call({ tool: 'Bash', command: 'pytest', description: 'Run tests' })
+    await w.clock.advance(5_000)
+    await call
+    expect(sent).toBe(0)
   })
 
   test('other Bash commands are left alone', async ($, on) => {

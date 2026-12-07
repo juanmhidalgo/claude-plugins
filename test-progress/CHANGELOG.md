@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- A long run (over 60 s) that ends while the terminal window is in the background sends one desktop notification through `$.ui.notify` (`pytest done · 977 passed · 3 failed · 2m10s`). The window's focus is the engine's read-only `focus` value (`$.state`, `plugin: 'engine'`); a terminal that does not report focus (`unknown`) gets no notification, and a notification that does not go out falls back to the summary row alone, with no toast.
+- `engines: { "claude-code": ">=2.1.323" }` in `plugin.json`: older clients do not install or load it.
+- README install line.
+
+### Changed
+
+- Off the terminal (desktop, mobile, VS Code), with a progress file, the band draws a `Progress` element (label the runner, `done/total`, fill in the theme's `error` color when a test failed) with the failed count and elapsed time on the line under it. The terminal keeps the one-line text bar: a `Progress` there takes two full-width lines, so the band would grow mid-run. Without a progress file every surface keeps the one text line: a `Progress` with no value draws a static `Running…` in the terminal band (no spinner, measured on 2.1.337), which would drop the elapsed time.
+- Failed and error counts use the theme's `error` color instead of `red`.
+
+### Removed
+
+- The `Box` that kept the result of `await next(e)` under the band's tree. Since 2.1.323 each mod has its own band row, so it drew nothing; the test still checks that the engine's row stays and sits under this one.
+
 ## [0.1.1] - 2026-12-07
 
 ### Fixed

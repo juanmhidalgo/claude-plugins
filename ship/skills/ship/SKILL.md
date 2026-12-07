@@ -6,6 +6,7 @@ description: |
   one go. Commits, pushes, opens the PR, then waits for CI and Copilot's review.
   Do NOT use when the user asks only to commit or only to push, or is asking whether
   the work is ready to ship rather than telling you to ship it.
+background: false
 argument-hint: "[--skip-tests] [--no-pr] [--draft] [--skip-copilot-review] [--no-watch] [--no-notify] [--yes] [--evidence-file <path>]"
 keywords:
   - ship
@@ -311,6 +312,7 @@ Read the final block the watcher printed (`CI:`, `FAILED:`, `COPILOT:` lines).
 | `COPILOT: N inline comments`, N > 0 | Invoke `/code-review:pipeline <number>` with the Skill tool. It triages, fixes, tests, pushes and resolves on its own. If the Skill call fails (the code-review plugin is not installed), tell the user to run it. |
 | `COPILOT: 0 inline comments` | Report that Copilot reviewed with no comments. Its summary review body alone does not warrant the pipeline. |
 | Exit 3 (timeout) | Report what is still pending (`CI: pending` and/or `COPILOT: pending`) with the PR URL. Do not restart the watcher on your own. |
+| Exited with no final block (killed: a background time limit, or the SDK/cloud host went away) | Report `CI: pending` with `gh pr checks <number>` to check it later, and the PR URL. Do not relaunch the watcher: the same limit would kill it again. |
 
 When CI failed **and** Copilot commented, report the failure first, then run the pipeline: its fixes do not depend on the CI result.
 

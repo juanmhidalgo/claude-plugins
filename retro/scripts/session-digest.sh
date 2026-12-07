@@ -15,6 +15,7 @@
 #   session-digest.sh --project <dir>          # a different project (default: $PWD)
 #   session-digest.sh --prompts                # include the human prompt texts
 #   session-digest.sh --prompt-chars 400       # truncation width for --prompts
+#   session-digest.sh --notices 8              # distinct notices listed in FRICTION
 #   session-digest.sh --plugin <name> [--days N]  # one plugin across projects (plugin-runs.sh)
 #
 # Scope: one project at a time, on purpose. There is no "all projects" mode —
@@ -34,6 +35,7 @@ LAST_N=1
 LIST_ONLY=false
 SHOW_PROMPTS=false
 PROMPT_CHARS=200
+NOTICE_LINES=8
 
 die() { echo "Error: $*" >&2; exit 1; }
 
@@ -47,14 +49,16 @@ while [[ $# -gt 0 ]]; do
         --list)         LIST_ONLY=true; shift ;;
         --prompts)      SHOW_PROMPTS=true; shift ;;
         --prompt-chars) PROMPT_CHARS="${2:?--prompt-chars needs a number}"; shift 2 ;;
+        --notices)      NOTICE_LINES="${2:?--notices needs a number}"; shift 2 ;;
         --plugin)       exec "$(dirname "$0")/plugin-runs.sh" "${2:?--plugin needs a plugin name}" "${@:3}" ;;
-        --help|-h)      sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h)      sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)              die "unknown argument: $1 (try --help)" ;;
     esac
 done
 
 [[ "${LAST_N}" =~ ^[0-9]+$ ]] || die "--last expects a number, got: ${LAST_N}"
 [[ "${PROMPT_CHARS}" =~ ^[0-9]+$ ]] || die "--prompt-chars expects a number"
+[[ "${NOTICE_LINES}" =~ ^[0-9]+$ ]] || die "--notices expects a number"
 
 # ── Locate the logs ───────────────────────────────────────────────────────────
 # encode_project_dir and claude_projects_dir (the cwd -> <config dir>/projects/<name>
@@ -101,7 +105,18 @@ HUMAN_RAW_FILTER='select(.type=="user" and (.isMeta != true) and (.isSidechain !
   | select(length > 0)
   | select(startswith("<local-command-stdout>") | not)
   | select(startswith("Caveat:") | not)
-  | select(startswith("<task-notification>") | not)'
+  | select(startswith("<task-notification>") | not)
+  | select(startswith("[Request interrupted by user") | not)'
+
+# The two interrupt markers Claude Code writes as user entries when the person
+# presses Esc: "[Request interrupted by user]" and "... for tool use]". They are
+# not typed text, so HUMAN_RAW_FILTER drops them; FRICTION counts them instead.
+INTERRUPT_FILTER='select(.type=="user" and (.isMeta != true) and (.isSidechain != true))
+  | (.message.content
+      | if type == "string" then .
+        else (map(select(.type == "text") | .text) | join(" "))
+        end)
+  | select(startswith("[Request interrupted by user"))'
 
 HUMAN_TURN_FILTER="${HUMAN_RAW_FILTER}
   | select(startswith(\"<command-name>\") | not)
@@ -183,13 +198,18 @@ digest_session() {
     # false on every entry in current Claude Code versions. So delegation is
     # measured by counting Agent/Task tool calls, not by splitting on that flag.
     echo "-- SHAPE --"
-    local human_turns slash_cmds asst_turns tool_calls subagents skills_used
+    local human_turns slash_cmds asst_turns tool_calls subagents workflows workflow_count skills_used
     human_turns="$(jq -r "${HUMAN_TURN_FILTER}" "${f}" | grep -c '' || true)"
     slash_cmds="$(jq -r "${HUMAN_RAW_FILTER}" "${f}" | grep -o '<command-name>[^<]*</command-name>' \
         | sed 's/<[^>]*>//g' | sort | uniq -c | sort -rn || true)"
     asst_turns="$(jq -r 'select(.type=="assistant") | 1' "${f}" | grep -c '' || true)"
     tool_calls="$(jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | .name' "${f}" | grep -c '' || true)"
     subagents="$(jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and (.name=="Agent" or .name=="Task")) | (.input.subagent_type // "unspecified")' "${f}" | sort | uniq -c | sort -rn || true)"
+    # Workflow tool calls are delegation too: one call fans out into a scripted
+    # set of agents. Named by the workflow's name, its script file, or "inline".
+    workflows="$(jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Workflow")
+        | (.input.name // (.input.scriptPath // "" | split("/") | last | select(. != "")) // "inline")' "${f}" \
+        | sort | uniq -c | sort -rn || true)"
     skills_used="$(jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Skill") | (.input.skill // "?")' "${f}" | sort | uniq -c | sort -rn || true)"
     echo "human turns:        ${human_turns}"
     echo "assistant turns:    ${asst_turns}"
@@ -202,6 +222,11 @@ digest_session() {
     fi
     if [[ -n "${subagents}" ]]; then
         echo "subagents spawned:"; echo "${subagents}" | sed 's/^/  /'
+    fi
+    workflow_count="$(printf '%s\n' "${workflows}" | awk '{n+=$1} END{print n+0}')"
+    echo "workflows run:      ${workflow_count}"
+    if [[ "${workflow_count}" -gt 0 ]]; then
+        echo "${workflows}" | sed 's/^/  /'
     fi
     echo
 
@@ -267,6 +292,35 @@ digest_session() {
     echo "hook blocks:        ${hook_blocks} prevented continuation, ${hook_errs} hook errors"
     if [[ "${hook_errs}" -gt 0 ]]; then
         jq -r 'select((.hookErrors // []) | length > 0) | (.hookErrors | tostring | .[0:200])' "${f}" | head -5 | sed 's/^/  /'
+    fi
+
+    local interrupts
+    interrupts="$(jq -r "${INTERRUPT_FILTER}" "${f}" | grep -c '' || true)"
+    echo "interrupts:         ${interrupts}"
+
+    # compact_boundary marks a compaction; its compactMetadata.trigger says
+    # whether it was automatic or the person ran /compact.
+    jq -r 'select(.type=="system" and .subtype=="compact_boundary") | (.compactMetadata.trigger // "?")' "${f}" \
+        | sort | uniq -c | awk '{n+=$1; parts = parts (parts=="" ? "" : ", ") $2 " " $1}
+            END{printf "compactions:        %d%s\n", n+0, (n>0 ? " (" parts ")" : "")}'
+
+    # Notices Claude Code writes into the conversation: "Unknown command", "Args
+    # from unknown skill", a plugin hook that was skipped, "Compacted while idle",
+    # auto-compaction giving up; and permission_retry, a denied call the person let
+    # Claude retry. Each is fixable in config or a plugin. Grouped by text (digits
+    # and hex ids folded, so the same notice counts once), most frequent first.
+    # Not friction, so left out: the release notes ("Version 2.1.N: …") and
+    # cross-session "<name> is idle — finished a turn" notices.
+    local notices
+    notices="$(jq -r 'select(.type=="system" and (.subtype=="informational" or .subtype=="permission_retry"))
+            | ((.content // "") | tostring | gsub("\\s+"; " ")) as $text
+            | select(($text | test("^Version [0-9.]+:")) or ($text | test(" is idle — finished a turn")) | not)
+            | [ .subtype, (.level // "-"), ($text | gsub("https?://[^ ]+"; "<url>") | .[0:140]) ] | @tsv' "${f}" \
+        | sed -E 's/[0-9a-f]{8,}|[0-9]{3,}/N/g' | sort | uniq -c | sort -rn || true)"
+    echo "notices:            $(printf '%s\n' "${notices}" | awk '{n+=$1} END{print n+0}')"
+    if [[ -n "${notices}" ]]; then
+        printf '%s\n' "${notices}" | head -"${NOTICE_LINES}" \
+            | sed 's/^ *//; s/\t/ | /g' | awk '{printf "  x%s\n", $0}'
     fi
 
     echo "slowest turns:"

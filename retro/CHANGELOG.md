@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0] - 2026-12-07
+
+### Added
+
+- **`/plugin-runs`**: the plugin-mode report from inside a session, with no Claude turn. `/plugin-runs <plugin> [--days N] [--project P]` runs `plugin-runs.sh` and shows its output display-only (`isTextDisplayOnly`, kept out of Claude's context on Claude Code 2.1.326+); `/plugin-runs` alone lists the recorded plugins. Tests: `tests/plugin-runs.test.ts`.
+- `session-digest.sh` FRICTION: `interrupts: N` (Esc), `compactions: N (auto A, manual M)` from `compact_boundary`, and `notices: N` — the `informational` and `permission_retry` entries Claude Code writes into the conversation ("Unknown command", "Args from unknown skill", a skipped plugin hook, "Compacted while idle", a denied call let through on retry), grouped by text with ids, numbers and URLs folded, most frequent first, the first 8 listed (`--notices N`). Release-notes and cross-session "is idle" notices are left out.
+- `session-digest.sh` SHAPE: `workflows run: N`, `Workflow` tool calls by workflow name, script file, or `inline`.
+- `plugin-runs.sh`: subagent status `lost` counts as a failure (subagent summary, failure list, per-project failures) but not as a call of its own, since it closes an earlier background call; `stop` records are summarized by source and route for the sessions where the plugin ran (`-- STOPS --`). Both come from newer plugin-recorder versions; older recordings print `STOPS: 0`. Rotated files (`<sid>.<ts>.jsonl`) and a second `session.start` row for the same sid are read as one session.
+- `action-mapping.md` rows for notices, idle and automatic compactions, `permission_retry`, and interrupts.
+- `scripts/test_session_digest.sh`: synthetic-log tests for the new digest fields and the plugin-runs changes.
+
+### Changed
+
+- `session-digest.sh` no longer counts `[Request interrupted by user]` / `[Request interrupted by user for tool use]` entries as human turns.
+- The hooks module keeps the handles `$.command.register` returns and disposes them before registering again, so a `session.start` delivered twice (Claude Code 2.1.334+) re-registers cleanly; a refused name no longer stops the other command from registering. `/memory-check` now has an argument hint.
+- `digest-fields.md` re-verified on 2.1.331–2.1.337 logs: `data-flow-records` is now the most numerous entry type; the table adds the `api-request*`, `session-owner`, `tools-used`, `agent-name`, `custom-title`, `pr-link` and other types, and the `informational`, `compact_boundary` and `permission_retry` system subtypes.
+
 ## [0.4.1] - 2026-12-07
 
 ### Fixed

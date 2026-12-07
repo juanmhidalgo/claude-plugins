@@ -62,6 +62,7 @@ retro/scripts/session-digest.sh --prompts               # digest + the human tur
 retro/scripts/session-digest.sh --last 3                # digest three sessions + a rollup
 retro/scripts/session-digest.sh --project ../other-repo # a different project
 retro/scripts/plugin-runs.sh feature-dev --days 14      # one plugin, every project (see Scope)
+                                                        # or, in a session: /plugin-runs feature-dev --days 14
 retro/scripts/repeated_asks.py --days 30                 # phrases typed in 4+ sessions, 2+ projects
 retro/scripts/repeated_asks.py --grep 'una a una|one at a time'   # every prompt matching a pattern
 ```
@@ -71,10 +72,13 @@ It prints:
 - **Cost & effort** — dollars, wall clock, API time, tool time, lines added/removed, and
   per-model token usage
 - **Shape** — human turns (counted correctly), assistant turns, tool calls, slash commands,
-  skills invoked, subagents spawned
+  skills invoked, subagents spawned, workflows run (`Workflow` tool calls, by name)
 - **Tools** — call histogram
 - **Friction** — tool errors with their messages, permission denials by kind
-  (`user-rejected` / `permission-rule` / `automode-blocked`), hook blocks, slowest turns
+  (`user-rejected` / `permission-rule` / `automode-blocked`), hook blocks, interrupts (Esc;
+  not counted as human turns), compactions (auto/manual), notices Claude Code wrote into the
+  conversation ("Unknown command", a skipped plugin hook, "Compacted while idle", a denied call
+  you let Claude retry), grouped by text, the first 8 (`--notices N`), and the slowest turns
 - **Human turns** — with `--prompts`, every prompt in order, numbered, so findings can cite one
 
 Everything is measured from the log. Nothing is inferred, and nothing is reported that the
@@ -100,8 +104,16 @@ output stays in the session.
 Reads the files the [`plugin-recorder`](../plugin-recorder/README.md) mod writes
 (`~/.claude/plugins/data/plugin-recorder-*/sessions/*.jsonl`) and prints, for one plugin:
 invocations by command/skill and version, subagent calls by `subagent_type` with their
-failures (error, denied, refused at spawn), main-loop and subagent turn durations, and a
-breakdown by project basename. Without plugin-recorder it prints a notice and exits 0.
+failures (error, denied, lost, refused at spawn), main-loop and subagent turn durations, a
+breakdown by project basename, and — from recordings that have them — how turns were stopped
+in the sessions where it ran, by source. Without plugin-recorder it prints a notice and exits 0.
+
+### `/plugin-runs`
+
+The same report from inside a session, with no Claude turn: `/plugin-runs <plugin> [--days N]
+[--project P]`, or `/plugin-runs` alone for the list of recorded plugins. The output is shown
+to you and kept out of Claude's context (Claude Code 2.1.326+; earlier versions let Claude read
+it). Registered by the hooks module, like `/memory-check`.
 
 ## Stale memory check
 
@@ -192,7 +204,9 @@ To disable it: set `RETRO_MEMORY_CHECK=off` in the environment (e.g. `"env"` in
 A command registered by the plugin's hooks module (`hooks/register.ts`). It runs
 `memory-check.sh` in the session's directory and shows the result as command output — no
 Claude turn. Flags pass through: `/memory-check --days 7`. Needs Claude Code 2.1.287+ (mods);
-everywhere else, run the script.
+everywhere else, run the script. Both commands are registered again, after disposing the
+earlier registration, when a session starts twice (Claude Code 2.1.334+ can deliver
+`session.start` twice when the plugin finishes loading late).
 
 ## Needs
 

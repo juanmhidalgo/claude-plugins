@@ -22,6 +22,8 @@ export type RecorderRun = {
   agentTypes: { [agentId: string]: string }
   /** Session id whose session.start was already recorded (a hot reload re-fires it). */
   startedFor: string | null
+  /** isInteractive from the process's first session.start, kept across /clear. */
+  interactive: boolean | null
 }
 
 declare module 'claude-code' {

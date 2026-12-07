@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- `stop` records who stopped a turn (`source`, `via`, `turnRunning`), from the `session.stop` mod event. Metadata only.
+- A background subagent that never reports `turn.complete` is cleared from the band when the session goes idle (`session.state`), and recorded as `{ev: "agent", status: "lost"}`.
+- `invoke.version` comes from the path Claude Code loaded the skill from (`skill.prompt`'s `e.path`, `plugins/cache/<mkt>/<plugin>/<version>/...`) when it has one, so a session still running an older version after an update is attributed correctly; `installed_plugins.json` stays the fallback. Only the version segment is kept, never the path. A typed command's record now waits for the command to return (measured on 2.1.337: before its turn starts), so a `skill.prompt` raised inside it can supply that version.
+- `engines: {"claude-code": ">=2.1.333"}` in `plugin.json`: the bar line and `session.state` need 2.1.333; an older Claude Code does not install or load the plugin.
+- README: install lines.
+
+### Changed
+
+- Failed subagents show one keyed line on the notification bar (`place: "bar"`), replaced in place with this turn's count and the last failure, instead of one toast per failure covering the previous one.
+
+### Fixed
+
+- After `/clear` no `session.start` fires for the new session id, so its records had no project and `/retro:session` tagged them `?`. The first record under a session id with no `session.start` now writes one first (`implicit: true`). `session.end` is written under the ending session's id.
+- A session file that grew past 4 MiB stopped being written (every `$.fs.write` rejected, silently). The file is now continued in `<session-id>.<ms>.jsonl` before 3.5 MiB, and the full buffer is dropped from memory.
+- A second `session.start` in one module started a second redraw timer; the timer is now cancelled before it is re-armed.
+
+
 ## [0.1.1] - 2026-12-07
 
 ### Fixed

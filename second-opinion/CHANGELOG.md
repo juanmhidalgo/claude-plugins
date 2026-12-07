@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0] - 2026-12-07
+
+### Added
+
+- A mod (`hooks/hooks.json` → `hooks/register.ts`) draws a band above the prompt while one of the plugin's `scripts/ask-*.sh` runs: `asking codex · 1m12s`, one entry per running call, redrawn every second, cleared when the call ends or fails. It matches the script by its absolute path under the plugin root, skips `run_in_background` calls, yields to a survey, and never changes the call or its result. Needs Claude Code 2.1.287 or later; on older versions, in `claude -p` and where mods are off, nothing is drawn and nothing else changes. No `engines` field, so the skill stays available on older clients.
+- Mod tests (`tests/second-opinion.test.ts`, `claude plugin test`), `types/index.d.ts` for the `$.state` contract, `tsconfig.json`, and a `.gitignore` for the generated `.claude-plugin/types/`.
+
+### Unchanged on purpose
+
+- The info-log filtering stays in the skill's `PostToolUse` hook instead of moving into the mod. The hook runs on every Claude Code version, in `claude -p`, and where an organization or `--safe-mode` keeps mods off; the band is cosmetic, so losing it there costs nothing, while losing the filter would put the logs back in Claude's context.
+- `ask-claude.sh` does not set `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR`. Three `claude -p --permission-mode plan` calls on 2.1.337 (a read-only command, a write it declined, and an unclassified `python3 -c`) all ended with `is_error: false` and exit 0. If a run does end with exit 1 for that reason, the script reports the exit code and the CLI's stderr.
+
 ## [1.3.2] - 2026-12-07
 
 ### Fixed

@@ -13,7 +13,18 @@ export const EMPTY_RUN: RecorderRun = {
   running: {},
   agentTypes: {},
   startedFor: null,
+  interactive: null,
 }
+
+/**
+ * `$.fs.write` refuses a file over 4 MiB, and every write after that would fail
+ * silently, so a session's file is continued in a new one before it gets there.
+ */
+export const MAX_FILE_BYTES = 3_670_016 // 3.5 MiB
+
+const encoder = new TextEncoder()
+/** UTF-8 size of `text`, the unit the 4 MiB cap counts. */
+export const byteLength = (text: string): number => encoder.encode(text).length
 
 /** Last path segment, either separator. Never the full path. */
 export const basename = (path: string): string => {
@@ -46,6 +57,26 @@ export const dataDirFor = (configDir: string, name: string, root: string): strin
   const id = `${name}-${suffix}`.replace(/[^A-Za-z0-9_-]/g, '-')
   return `${configDir.replace(/[\\/]+$/, '')}/plugins/data/${id}`
 }
+
+/**
+ * The version segment of a file Claude Code loaded from an installed plugin:
+ * `<config>/plugins/cache/<mkt>/<plugin>/<version>/...`. Null for any other path
+ * (a `--plugin-dir` plugin). Only the version string leaves here, never the path.
+ */
+export const versionFromPath = (path: string | undefined, plugin: string): string | null => {
+  if (!path) return null
+  const parts = path.replace(/\\/g, '/').split('/')
+  for (let i = 0; i + 4 < parts.length; i++) {
+    if (parts[i] === 'plugins' && parts[i + 1] === 'cache' && parts[i + 3] === plugin) {
+      return parts[i + 4] || null
+    }
+  }
+  return null
+}
+
+/** The failure line on the notification bar, which draws no plugin name. */
+export const failureText = (failed: number, last: string): string =>
+  `plugin-recorder: ${failed} subagent${failed === 1 ? '' : 's'} failed this turn (last: ${last})`
 
 type Installed = {
   plugins?: Record<string, Array<{ scope?: string; projectPath?: string; version?: string }>>

@@ -16,3 +16,6 @@
 
 # Python bytecode
 __pycache__/
+
+# Mod type declarations Claude Code generates under --plugin-dir
+.claude-plugin/types/

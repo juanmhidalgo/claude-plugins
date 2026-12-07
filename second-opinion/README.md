@@ -26,6 +26,7 @@ npm i -g @anthropic-ai/claude-code  # Claude (you likely already have this)
 
 - `jq`, for the hook that strips the scripts' progress logs (without it the logs stay, nothing breaks)
 - No MCP servers or browser
+- Claude Code 2.1.287 or later for the progress band (optional, see below). On older versions the band is not there and everything else works.
 
 Turn off backends you do not have with `/plugin configure second-opinion` (one toggle per CLI, all on by default). A disabled backend is never called, and with no `--backend` the first enabled one is used.
 
@@ -72,6 +73,12 @@ Specify a backend explicitly with `--backend <name>`, or mention it naturally:
 | `review <file>` | Reviews a specific file |
 | `review branch` | Reviews all changes on current branch vs base |
 | Free-form text | Asks the AI your question with relevant code context |
+
+### Progress band
+
+The calls take three to five minutes. While one runs, a row above the prompt says which backend is being waited on and for how long, as in `asking codex · 1m12s`, and goes away when the call ends. The band comes from a mod (`hooks/register.ts`), so it needs Claude Code 2.1.287 or later and does not draw in `claude -p`; there, the Bash tool row is all you see. It only reads the commands of this plugin's own `scripts/ask-*.sh` and never changes a call or its result. Its state lives for the session (backend name and start time); nothing is saved to disk.
+
+The filtering of the scripts' progress logs is separate: a `PostToolUse` hook in the skill, which works on every version and where mods are turned off.
 
 ## Security
 

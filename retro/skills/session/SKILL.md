@@ -72,6 +72,10 @@ ${CLAUDE_PLUGIN_ROOT}/scripts/plugin-runs.sh <plugin> [--days N] [--project <bas
 ${CLAUDE_PLUGIN_ROOT}/scripts/plugin-runs.sh --list      # which plugins were recorded
 ```
 
+The person can run the same report themselves with `/plugin-runs <plugin> [--days N]
+[--project P]` (no model turn; its output does not reach you). If they paste that output,
+read it instead of running the script again.
+
 It reports invocations by command and version, subagent calls and failures by
 `subagent_type`, turn durations, and a per-project breakdown. If it prints `No
 plugin-recorder data found`, say so, suggest installing the `plugin-recorder` plugin, and

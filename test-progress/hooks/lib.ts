@@ -210,7 +210,13 @@ export function parseExitCode(text: string | undefined): number | null {
 // The band's text
 // ---------------------------------------------------------------------------
 
-export type Segment = { text: string; color?: 'red' }
+export type Segment = { text: string; color?: 'error' }
+
+/** The Progress element's props for a run with a progress file. */
+export type Meter = { label: string; value: number; max: number; valueText: string; color?: 'error' }
+
+/** What the band draws for a running command: a meter (when counts are known) and text after it. */
+export type RunningView = { meter: Meter | null; segments: Segment[] }
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 
@@ -235,14 +241,33 @@ export function latestRun(band: TestBand): TestRun | null {
   return latest
 }
 
+/** The terminal's one line for a running command: a text bar when counts are known. */
 export function runningSegments(run: TestRun, now: number): Segment[] {
   const elapsed = formatDuration(now - run.startedAt)
   const p = run.progress
   if (!p) return [{ text: `🧪 ${run.runner} · running ${elapsed}` }]
   const out: Segment[] = [{ text: `🧪 ${p.runner} ${progressBar(p.done, p.total)} ${p.done}/${p.total}` }]
-  if (p.failed > 0) out.push({ text: ' · ' }, { text: `${p.failed} failed`, color: 'red' })
+  if (p.failed > 0) out.push({ text: ' · ' }, { text: `${p.failed} failed`, color: 'error' })
   out.push({ text: ` · ${elapsed}` })
   return out
+}
+
+/** Other surfaces: a Progress element (when counts are known) and the text under it. */
+export function runningView(run: TestRun, now: number): RunningView {
+  const elapsed = formatDuration(now - run.startedAt)
+  const p = run.progress
+  if (!p) return { meter: null, segments: [{ text: `🧪 ${run.runner} · running ${elapsed}` }] }
+  const meter: Meter = {
+    label: p.runner,
+    value: p.done,
+    max: p.total,
+    valueText: `${p.done}/${p.total}`,
+    ...(p.failed > 0 ? { color: 'error' as const } : {}),
+  }
+  const segments: Segment[] = []
+  if (p.failed > 0) segments.push({ text: `${p.failed} failed`, color: 'error' }, { text: ' · ' })
+  segments.push({ text: elapsed })
+  return { meter, segments }
 }
 
 export function summarySegments(s: TestSummary): Segment[] {
@@ -255,8 +280,8 @@ export function summarySegments(s: TestSummary): Segment[] {
     return [{ text: `🧪 ${s.runner} ${verb}${code} · ${took}` }]
   }
   const out: Segment[] = [{ text: `🧪 ${s.runner} ${verb} · ${s.passed} passed` }]
-  if ((s.failed ?? 0) > 0) out.push({ text: ' · ' }, { text: `${s.failed} failed`, color: 'red' })
-  if ((s.errors ?? 0) > 0) out.push({ text: ' · ' }, { text: `${s.errors} errors`, color: 'red' })
+  if ((s.failed ?? 0) > 0) out.push({ text: ' · ' }, { text: `${s.failed} failed`, color: 'error' })
+  if ((s.errors ?? 0) > 0) out.push({ text: ' · ' }, { text: `${s.errors} errors`, color: 'error' })
   out.push({ text: ` · ${took}` })
   return out
 }
@@ -268,3 +293,19 @@ export function summarySegments(s: TestSummary): Segment[] {
 export function isCurrent(p: TestProgress, runStartedAt: number, slackMs = 5_000): boolean {
   return p.startedEpoch * 1000 >= runStartedAt - slackMs
 }
+
+/** Runs shorter than this end with the person still watching: no notification. */
+export const NOTIFY_AFTER_MS = 60_000
+
+/**
+ * Whether a finished run is worth a desktop notification: it ran to the end,
+ * took longer than NOTIFY_AFTER_MS, and the terminal window is known to be in
+ * the background. `unknown` focus (a terminal that does not report it) never
+ * notifies: the summary row is the fallback.
+ */
+export function shouldNotify(s: TestSummary, focus: string | undefined): boolean {
+  return s.outcome === 'done' && s.durationMs > NOTIFY_AFTER_MS && focus === 'blurred'
+}
+
+/** The notification's body: the summary row without its icon. */
+export const notifyText = (s: TestSummary): string => joinSegments(summarySegments(s)).replace(/^🧪 /, '')
