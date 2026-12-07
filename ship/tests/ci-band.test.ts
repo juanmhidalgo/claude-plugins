@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { countChecks, doneMessage, isComplete, parseWatchPr, valueText } from '../hooks/lib'
+import { ciSegments, countChecks, doneMessage, isComplete, parseWatchPr, progressBar, valueText } from '../hooks/lib'
 
 describe('parseWatchPr', () => {
   test('finds the PR of a gh feedback watch command', async () => {
@@ -57,6 +57,26 @@ describe('countChecks', () => {
     expect(doneMessage(4, { total: 3, done: 3, failed: 0 })).toBe('PR #4: all 3 checks passed')
     expect(doneMessage(4, { total: 3, done: 3, failed: 2 })).toBe('PR #4: 2 of 3 checks failed')
   })
+
+  test('the terminal line: a text bar, failures and completion in color', async () => {
+    expect(progressBar(0, 4)).toBe('░░░░░░░░░░')
+    expect(progressBar(3, 7)).toBe('████░░░░░░')
+    expect(progressBar(7, 7)).toBe('██████████')
+    expect(progressBar(0, 0)).toBe('░░░░░░░░░░')
+    expect(ciSegments(42, { total: 7, done: 3, failed: 0 }, false)).toEqual([
+      { text: 'PR #42 checks ' },
+      { text: '████░░░░░░' },
+      { text: ' 3/7' },
+    ])
+    expect(ciSegments(42, { total: 7, done: 3, failed: 1 }, false)).toEqual([
+      { text: 'PR #42 checks ' },
+      { text: '████░░░░░░', color: 'error' },
+      { text: ' 3/7' },
+      { text: ' · ' },
+      { text: '1 failed', color: 'error' },
+    ])
+    expect(ciSegments(42, { total: 2, done: 2, failed: 0 }, true)[1]).toEqual({ text: '██████████', color: 'success' })
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -108,15 +128,13 @@ const PROPS = {
   view: {},
 }
 
-// The terminal draws a Progress as Box and Text: a label line (`label figure`)
-// over a bar whose inner Box is the fill, its width the fraction done.
-type Bar = { text: string; fill: string; color: string }
 type Node = { type?: string; props?: Record<string, unknown>; children?: unknown[] } | string
+type El = Exclude<Node, string>
 
 const textOf = (n: Node): string =>
   typeof n === 'string' ? n : (n.children ?? []).map(c => textOf(c as Node)).join('')
 
-const findNode = (n: Node, pred: (n: Exclude<Node, string>) => boolean): Exclude<Node, string> | undefined => {
+const findNode = (n: Node, pred: (n: El) => boolean): El | undefined => {
   if (typeof n === 'string') return undefined
   if (pred(n)) return n
   for (const c of n.children ?? []) {
@@ -126,17 +144,53 @@ const findNode = (n: Node, pred: (n: Exclude<Node, string>) => boolean): Exclude
   return undefined
 }
 
-const band = async ($: Parameters<TestBody>[0]): Promise<Bar | undefined> => {
-  const ui = await $.ui.mount({ plugin: 'ship', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
+const findAll = (n: Node, pred: (n: El) => boolean, out: El[] = []): El[] => {
+  if (typeof n === 'string') return out
+  if (pred(n)) out.push(n)
+  for (const c of n.children ?? []) findAll(c as Node, pred, out)
+  return out
+}
+
+/** Mounts the band; the root of ship's row, or undefined when it is hidden. */
+const mountRow = async ($: Parameters<TestBody>[0], surface: 'terminal' | 'desktop'): Promise<El | undefined> => {
+  const ui = await $.ui.mount({ plugin: 'ship', surface, component: 'AbovePrompt', props: PROPS })
   const tree = (await ui.drawn()) as Node
   const engine = await ui.find({ type: 'Text', text: 'engine' })
   await ui.unmount()
   expect(engine).toBeDefined() // the band sits above the engine's, never instead
-  const root = findNode(tree, n => n.props?.key === 'ship-ci')
+  return findNode(tree, n => n.props?.key === 'ship-ci')
+}
+
+/**
+ * The terminal: one line of Text, no Progress. `color` is the bar's color
+ * (the segment of block glyphs), '' when it has none.
+ */
+type Line = { text: string; color: string; boxes: number }
+const band = async ($: Parameters<TestBody>[0]): Promise<Line | undefined> => {
+  const root = await mountRow($, 'terminal')
+  if (!root) return undefined
+  const bar = findNode(root, n => n.type === 'Text' && /[█░]/.test(textOf(n)))
+  return {
+    text: textOf(root),
+    color: String(bar?.props?.color ?? ''),
+    // A Progress would expand into nested Boxes; the line is one Box of Texts.
+    boxes: findAll(root, n => n.type === 'Box').length,
+  }
+}
+
+// Off the terminal the test kit expands a Progress into Box and Text: a label
+// line (`label figure`) over a track Box whose only child Box is the fill, its
+// width the fraction done (the track is 0.3 rows high there, not 1).
+type Bar = { text: string; fill: string; color: string }
+const meter = async ($: Parameters<TestBody>[0]): Promise<Bar | undefined> => {
+  const root = await mountRow($, 'desktop')
   if (!root) return undefined
   const label = findNode(root, n => n.type === 'Text')
-  const track = findNode(root, n => n.type === 'Box' && n.props?.height === 1 && (n.children ?? []).length > 0)
-  const fill = track?.children?.[0] as Exclude<Node, string> | undefined
+  const track = findNode(
+    root,
+    n => n.type === 'Box' && n.props?.backgroundColor !== undefined && (n.children ?? []).length > 0,
+  )
+  const fill = track?.children?.[0] as El | undefined
   return {
     text: label ? textOf(label) : '',
     fill: String(fill?.props?.width ?? '0%'),
@@ -158,11 +212,13 @@ describe('band', () => {
     w.checks.next = rows('pass', 'pending', 'pending')
     await w.clock.advance(5_000)
     expect(w.ghCalls).toEqual([['gh', 'pr', 'checks', '42', '--json', 'bucket,name']])
-    expect(await band($)).toEqual({ text: 'PR #42 checks 1/3', fill: '33%', color: 'suggestion' })
+    expect(await band($)).toEqual({ text: 'PR #42 checks ███░░░░░░░ 1/3', color: '', boxes: 1 })
+    expect(await meter($)).toEqual({ text: 'PR #42 checks 1/3', fill: '33%', color: 'suggestion' })
 
     w.checks.next = rows('pass', 'pass', 'pass')
     await w.clock.advance(60_000)
-    expect(await band($)).toEqual({ text: 'PR #42 checks 3/3', fill: '100%', color: 'success' })
+    expect(await band($)).toEqual({ text: 'PR #42 checks ██████████ 3/3', color: 'success', boxes: 1 })
+    expect(await meter($)).toEqual({ text: 'PR #42 checks 3/3', fill: '100%', color: 'success' })
     expect(w.notified).toEqual(['PR #42: all 3 checks passed'])
 
     const calls = w.ghCalls.length
@@ -182,11 +238,13 @@ describe('band', () => {
     w.checks.next = rows('fail', 'pending')
     await watch($)
     await w.clock.advance(5_000)
-    expect(await band($)).toEqual({ text: 'PR #42 checks 1/2 · 1 failed', fill: '50%', color: 'error' })
+    expect(await band($)).toEqual({ text: 'PR #42 checks █████░░░░░ 1/2 · 1 failed', color: 'error', boxes: 1 })
+    expect(await meter($)).toEqual({ text: 'PR #42 checks 1/2 · 1 failed', fill: '50%', color: 'error' })
     w.checks.next = rows('fail', 'pass')
     await w.clock.advance(60_000)
     expect(w.notified).toEqual(['PR #42: 1 of 2 checks failed'])
     expect((await band($))?.color).toBe('error')
+    expect((await meter($))?.color).toBe('error')
   })
 
   test('gh failing hides the band, and the next good poll brings it back', async ($, on) => {
@@ -200,7 +258,8 @@ describe('band', () => {
     expect(await band($)).toBe(undefined)
     w.checks.next = rows('pending')
     await w.clock.advance(60_000)
-    expect((await band($))?.text).toBe('PR #42 checks 0/1')
+    expect((await band($))?.text).toBe('PR #42 checks ░░░░░░░░░░ 0/1')
+    expect((await meter($))?.text).toBe('PR #42 checks 0/1')
   })
 
   test('stops at the 30-minute cap and clears the band', async ($, on) => {

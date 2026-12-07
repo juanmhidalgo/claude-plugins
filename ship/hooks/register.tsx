@@ -1,5 +1,6 @@
 // ship's CI band: while /ship's `gh feedback watch <n>` runs in the
-// background, a Progress bar above the prompt counts the PR's finished checks.
+// background, a band above the prompt counts the PR's finished checks: one
+// text line with a text bar in the terminal, a Progress element elsewhere.
 //
 // Polls `gh pr checks <n> --json bucket,name` once a minute, notifies when
 // every check has finished, and stops at completion, after 30 minutes (the
@@ -13,6 +14,7 @@ import type { CiBand } from '../types'
 import {
   CAP_MS,
   EMPTY_CI,
+  ciSegments,
   FIRST_POLL_MS,
   POLL_MS,
   countChecks,
@@ -141,10 +143,20 @@ export const register: Register = on => {
 
     // Draw above whatever the plugins beneath and the engine draw, never instead.
     const below = await next(e)
-    const { Box, Progress } = $.ui.resolve(e)
+    const { Box, Text, Progress } = $.ui.resolve(e)
     const c = ci.counts
-    return (
-      <Box flexDirection="column">
+    // The terminal keeps one line (a text bar): a Progress there takes two
+    // full-width lines. Other surfaces draw the Progress element natively.
+    const row =
+      e.surface === 'terminal' ? (
+        <Box key="ship-ci">
+          {ciSegments(ci.pr, c, ci.finished).map((s, i) => (
+            <Text key={`seg-${i}`} color={s.color} wrap="truncate">
+              {s.text}
+            </Text>
+          ))}
+        </Box>
+      ) : (
         <Box key="ship-ci">
           <Progress
             key="ship-ci-progress"
@@ -155,6 +167,10 @@ export const register: Register = on => {
             color={c.failed > 0 ? 'error' : ci.finished ? 'success' : undefined}
           />
         </Box>
+      )
+    return (
+      <Box flexDirection="column">
+        {row}
         {below}
       </Box>
     )

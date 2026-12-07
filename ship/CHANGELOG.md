@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.1] - 2026-12-07
+
+### Fixed
+- **The CI band takes one line in the terminal** (`hooks/register.tsx`, helpers `progressBar` and `ciSegments` in `hooks/lib.ts`). A `Progress` there draws two full-width lines (label row plus a wide bar); the terminal now gets one text line, `PR #<n> checks ███░░░░░░░ 3/7`, with test-progress's bar glyphs, the bar in the error color and `· <n> failed` once a check fails, in the success color when every check passed. Desktop and the other surfaces keep the `Progress`. Tests in `tests/ci-band.test.ts` cover both surfaces.
+
 ## [2.3.0] - 2026-12-07
 
 ### Added

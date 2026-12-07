@@ -70,3 +70,27 @@ export function doneMessage(pr: number, c: CiCounts): string {
     ? `PR #${pr}: ${c.failed} of ${c.total} checks failed`
     : `PR #${pr}: all ${c.total} checks passed`
 }
+
+/** A text bar, the same glyphs as test-progress's terminal band. */
+export function progressBar(done: number, total: number, width = 10): string {
+  const filled = total > 0 ? Math.max(0, Math.min(width, Math.floor((done / total) * width))) : 0
+  return '█'.repeat(filled) + '░'.repeat(width - filled)
+}
+
+export type Segment = { text: string; color?: 'error' | 'success' }
+
+/**
+ * The terminal's one line: `PR #42 checks ███░░░░░░░ 3/7 · 1 failed`. The bar
+ * takes the error color once a check failed and the success color when every
+ * check passed, as the Progress does elsewhere.
+ */
+export function ciSegments(pr: number, c: CiCounts, finished: boolean): Segment[] {
+  const barColor = c.failed > 0 ? 'error' : finished ? 'success' : undefined
+  const out: Segment[] = [
+    { text: `PR #${pr} checks ` },
+    barColor ? { text: progressBar(c.done, c.total), color: barColor } : { text: progressBar(c.done, c.total) },
+    { text: ` ${c.done}/${c.total}` },
+  ]
+  if (c.failed > 0) out.push({ text: ' · ' }, { text: `${c.failed} failed`, color: 'error' })
+  return out
+}
