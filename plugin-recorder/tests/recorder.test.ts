@@ -146,6 +146,34 @@ describe('recording', () => {
     expect(recs[1]).toMatchObject({ kind: 'command', plugin: 'feature-dev', name: 'feature-dev:tdd' })
     expect([...w.files.values()].join('').includes(SECRET)).toBe(false)
   })
+
+  test('a skill Claude invokes is recorded even when skill.prompt never reaches the plugin', async ($, on) => {
+    const w = world(on)
+    on('session.start', ($, e) => ({ cwd: e.cwd }))
+    on('tool.call', { tool: 'Skill' }, () => ({ result: { success: true, commandName: 'feature-dev:tdd' } }))
+
+    await $.session.start({ cwd: CWD, surface: null, isInteractive: false })
+    await $.tool.call({ tool: 'Skill', skill: 'feature-dev:tdd', args: SECRET })
+    await $.tool.call({ tool: 'Skill', skill: 'my-private-skill' })
+
+    const recs = lines(w)
+    expect(recs.map(r => r.ev)).toEqual(['session.start', 'invoke'])
+    expect(recs[1]).toMatchObject({ kind: 'skill', plugin: 'feature-dev', name: 'feature-dev:tdd' })
+    expect([...w.files.values()].join('').includes(SECRET)).toBe(false)
+  })
+
+  test('a skill that reaches both tool.call and skill.prompt is recorded once', async ($, on) => {
+    const w = world(on)
+    on('session.start', ($, e) => ({ cwd: e.cwd }))
+    on('tool.call', { tool: 'Skill' }, () => ({ result: { success: true, commandName: 'feature-dev:tdd' } }))
+    on('skill.prompt', ($, e) => ({ text: e.text }))
+
+    await $.session.start({ cwd: CWD, surface: null, isInteractive: false })
+    await $.tool.call({ tool: 'Skill', skill: 'feature-dev:tdd' })
+    await $.skill.prompt({ skill: 'feature-dev:tdd', text: SECRET })
+
+    expect(lines(w).filter(r => r.ev === 'invoke')).toHaveLength(1)
+  })
 })
 
 describe('band', () => {
@@ -173,6 +201,7 @@ describe('band', () => {
     })
     const props = {
       hasSurvey: false,
+      isCollapsed: false,
       isWorking: true,
       maxRows: 10,
       bodyColumns: 100,

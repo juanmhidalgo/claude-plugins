@@ -163,6 +163,7 @@ const world = (on: On): World => {
 
 const PROPS = {
   hasSurvey: false,
+  isCollapsed: false,
   isWorking: true,
   maxRows: 10,
   bodyColumns: 100,

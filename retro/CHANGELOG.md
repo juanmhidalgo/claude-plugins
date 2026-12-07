@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-07
+
+### Fixed
+
+- `claude plugin validate --strict` passes: `tests/memory-check.test.ts` typed its engine argument as `Parameters<Parameters<typeof test>[1]>[0]`, which no longer type-checks (TS2344); it now uses `Parameters<TestBody>[0]`. Tests only.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

@@ -18,6 +18,24 @@ verbose=0
 pass=0
 fail=0
 
+# A fake `claude` first on PATH keeps every case hermetic: the validate check
+# never reaches the real CLI. It passes unless FAKE_CLAUDE_FAIL=1, and logs each
+# call to $FAKE_CLAUDE_LOG when set.
+fake_bin=$(mktemp -d)
+cat >"$fake_bin/claude" <<'SH'
+#!/usr/bin/env bash
+[ -n "${FAKE_CLAUDE_LOG:-}" ] && printf '%s\n' "$*" >>"$FAKE_CLAUDE_LOG"
+if [ "${FAKE_CLAUDE_FAIL:-}" = "1" ]; then
+  echo "  ❯ line 3, column 1: error TS2741: Property 'x' is missing"
+  echo "✘ Validation failed (--strict treats warnings as errors)"
+  exit 1
+fi
+echo "✔ Validation passed"
+SH
+chmod +x "$fake_bin/claude"
+export PATH="$fake_bin:$PATH"
+trap 'rm -rf "$fake_bin"' EXIT
+
 make_fixture() {
   local dir
   dir=$(mktemp -d)
@@ -249,6 +267,37 @@ if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q "Version drift" && ! printf '
 else
   fail=$((fail + 1)); echo "FAIL  --only marketplace runs that check alone (exit $rc)"; printf '      report: %s\n' "$out"
 fi
+rm -rf "$repo"
+
+# --- validate --------------------------------------------------------------------------
+repo=$(make_fixture)
+echo "edit" >>"$repo/demo/commands/hello.md"
+bump "$repo" 1.0.1
+add_heading "$repo" 1.0.1
+git -C "$repo" add -A
+log=$(mktemp)
+run_case "validate runs only on the plugins with changes" "$repo" 0 "" "release-check" FAKE_CLAUDE_LOG="$log"
+if [ "$(cat "$log")" = "plugin validate --strict demo" ]; then
+  pass=$((pass + 1)); echo "PASS  validate calls the CLI once, with --strict and the plugin directory"
+else
+  fail=$((fail + 1)); echo "FAIL  validate CLI calls: $(cat "$log")"
+fi
+rm -f "$log"
+run_case "a failing validate fails the gate and shows the error" "$repo" 1 "error TS2741" "" FAKE_CLAUDE_FAIL=1
+run_case "the failure names the plugin" "$repo" 1 "validate: claude plugin validate --strict demo failed" "" FAKE_CLAUDE_FAIL=1
+run_case "RELEASE_CHECK_SKIP_VALIDATE=1 skips it and says so" "$repo" 0 "validate: skipped (RELEASE_CHECK_SKIP_VALIDATE=1)" "" FAKE_CLAUDE_FAIL=1 RELEASE_CHECK_SKIP_VALIDATE=1
+run_case "SKIP_VERSION_CHECK=1 bypasses a validate failure too" "$repo" 0 "bypassed the gate" "" FAKE_CLAUDE_FAIL=1 SKIP_VERSION_CHECK=1
+nocli=$(mktemp -d)
+for t in git jq bash env sed grep cut sort cat head printf; do
+  p=$(PATH="${PATH#"$fake_bin:"}" command -v "$t") && ln -s "$p" "$nocli/$t"
+done
+run_case "no claude CLI on PATH: skipped with a notice, not failed" "$repo" 0 "validate: skipped (the claude CLI is not on PATH)" "" PATH="$nocli"
+rm -rf "$nocli" "$repo"
+
+repo=$(make_fixture)
+echo "edit" >>"$repo/README.md"
+git -C "$repo" add -A
+run_case "no plugin changes: validate does not run" "$repo" 0 "" "validate:" FAKE_CLAUDE_FAIL=1
 rm -rf "$repo"
 
 # --- the git hook, end to end ----------------------------------------------------------

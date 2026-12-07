@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] - 2026-12-07
+
+### Fixed
+
+- Skills Claude invokes are recorded again. The mod listened only on `skill.prompt`, and another plugin hooked on that event earlier in the chain (seen with `cc-plugin-sec-default`) passed it on past this one, so the invocation was lost and `/retro:session`'s plugin runs undercounted. The mod now also records on `tool.call` for the `Skill` tool; a skill that reaches both is recorded once. Verified live on 2.1.337 with the other plugin installed.
+- `claude plugin validate --strict` passes: the band tests' `AbovePrompt` props lack `isCollapsed`, which the current mod types require (TS2741).
+
 ## [0.1.0] - 2026-10-02
 
 ### Added

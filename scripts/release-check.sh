@@ -11,6 +11,10 @@
 #                plugin.json of its source
 #   shared       shared/sync.sh --check reports no drift between shared/<name>/
 #                and the plugin copies
+#   validate     `claude plugin validate --strict` passes for every plugin with
+#                changes (manifest, frontmatter, and the type check of a mod's
+#                TypeScript, tests included). Skipped with a notice when the
+#                `claude` CLI is not on PATH, or with RELEASE_CHECK_SKIP_VALIDATE=1.
 #
 # A plugin directory is a top-level directory with .claude-plugin/plugin.json.
 # Files anywhere else (repo root, shared/, .claude/, tests/, scripts/) never
@@ -18,7 +22,7 @@
 #
 # Usage: scripts/release-check.sh --staged      what `git commit` would record (the index)
 #        scripts/release-check.sh [--tree]      the working tree against HEAD (default)
-#        ... --only <check> [--only <check>]    a subset: bump, changelog, marketplace, shared
+#        ... --only <check> [--only <check>]    a subset: bump, changelog, marketplace, shared, validate
 #
 # Exit 1 with the violations listed, 0 when clean, 2 on usage or missing tools.
 # SKIP_VERSION_CHECK=1 (the same variable the advisory hooks honor) bypasses the
@@ -166,6 +170,33 @@ check_shared() {
   done <<<"$drift"
 }
 wants shared && check_shared
+
+# --- claude plugin validate --strict, per plugin with changes ---------------
+# Like the shared check, this reads the working tree, not the index: the CLI
+# validates a directory. The Claude Code session variables are unset so the
+# check behaves the same inside a session as in a plain terminal.
+check_validate() {
+  local plugin out line
+  if [ "${RELEASE_CHECK_SKIP_VALIDATE:-}" = "1" ]; then
+    report "validate: skipped (RELEASE_CHECK_SKIP_VALIDATE=1)."
+    return 0
+  fi
+  if ! command -v claude >/dev/null 2>&1; then
+    report "validate: skipped (the claude CLI is not on PATH)."
+    return 0
+  fi
+  while IFS= read -r plugin; do
+    [ -n "$plugin" ] || continue
+    [ -f "$plugin/.claude-plugin/plugin.json" ] || continue
+    out=$(env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_ENTRYPOINT \
+      claude plugin validate --strict "$plugin" 2>&1) && continue
+    fail "validate: claude plugin validate --strict $plugin failed:"
+    while IFS= read -r line; do
+      report "validate:   $line"
+    done < <(printf '%s\n' "$out" | grep -E 'error|✘' | head -20)
+  done < <(changed_files | grep '/' | cut -d/ -f1 | sort -u)
+}
+wants validate && check_validate
 
 # --- verdict ----------------------------------------------------------------
 [ "$violations" -gt 0 ] || exit 0

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.2] - 2026-12-07
+
+### Fixed
+
+- The `PostToolUse` hook that strips the `ask-*.sh` info logs never ran: the skill declared it as `- event: PostToolUse`, a form Claude Code loads without error and ignores. It now uses the settings format (`PostToolUse` → matcher → `hooks`).
+- `strip-info-logs.sh` read `.tool_output`; Claude Code sends `.tool_response`. Had the hook run, it would have replaced the result with empty output and hidden the other AI's answer. It now reads `.tool_response`.
+- The hook removes only the green `log()` lines, from stdout and stderr, and passes every other field of the result through. Claude Code merges a Bash command's stderr into `stdout` (measured on 2.1.337), so emptying `stderr` stripped nothing; `warn()`/`err()` lines and the wrapped CLI's own errors are kept.
+- Tests: `tests/test-strip-info-logs.sh`.
+
 ## [1.3.1] - 2026-10-02
 
 ### Fixed

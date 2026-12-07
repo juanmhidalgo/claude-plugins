@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'claude-code/testing'
+import { describe, expect, test, type TestBody } from 'claude-code/testing'
 import type { On, ProcessRunResult } from 'claude-code'
 
 import { commandArgs, commandText } from '../hooks/memory-check'
@@ -26,7 +26,7 @@ const ran = (stdout: string, exitCode = 0, stderr = ''): ProcessRunResult => ({
   isStderrTruncated: false,
 })
 
-const memoryCheck = ($: Parameters<Parameters<typeof test>[1]>[0], args = '') =>
+const memoryCheck = ($: Parameters<TestBody>[0], args = '') =>
   $.command.run({ command: 'memory-check', args, origin: { kind: 'composer' }, presentation: PRESENTATION })
 
 describe('helpers', () => {

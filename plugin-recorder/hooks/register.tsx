@@ -171,6 +171,17 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // A skill Claude invokes also arrives here. skill.prompt alone is not enough:
+  // a plugin hooked on it earlier in the chain can pass the event on past this
+  // one, and the invocation is then never recorded. invoked() dedupes the two.
+  on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
+    if (e.tool !== 'Skill') return next(e)
+    try {
+      await invoked($, 'skill', e.skill)
+    } catch {}
+    return next(e)
+  })
+
   on('turn.start', async ($, e, next) => {
     try {
       const now = await $.clock.now()

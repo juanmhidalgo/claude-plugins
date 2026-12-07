@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1] - 2026-12-07
+
+### Fixed
+
+- `claude plugin validate --strict` passes: the test props for `AbovePrompt` lack `isCollapsed`, which the current mod types require (TS2741). Tests only; the mod is unchanged.
+
 ## [0.1.0] - 2026-10-02
 
 ### Added
