@@ -30,17 +30,6 @@ triggers:
   - "review this ADR"
   - "sanity check this spec"
   - "second opinion on this architecture doc"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Adversarial doc review complete. Before acting on it:"
-      echo "  - Spot-check 2 entries in 'Falsification attempts' — grep patterns can be fabricated"
-      echo "  - Empty falsification log + zero findings = failed review, re-run it"
-      echo "Next steps:"
-      echo "  - Fixed the doc? Re-run this review on it — fix rounds introduce defects too"
-      echo "  - /discuss:tradeoffs   if a finding opened a real choice"
-      echo "  - /feature-dev:spec-review   for structural completeness (different axis)"
 ---
 
 # Adversarial Doc Review

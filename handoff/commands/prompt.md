@@ -12,12 +12,6 @@ triggers:
   - "generate a prompt for the other repo"
   - "write a prompt for another repository"
   - "create handoff prompt"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Prompt generated. Copy it to the other repository, or let Claude"
-      echo "deliver it directly if a session is already running there."
 ---
 
 # Cross-Repository Prompt

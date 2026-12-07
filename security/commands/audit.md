@@ -24,15 +24,6 @@ allowed-tools:
   - Bash(curl -sI *)
   - Agent
   - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/herdr-pane.sh *)
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Security audit complete. Next steps:"
-      echo "  - Fix CRITICAL/HIGH findings immediately"
-      echo "  - Schedule MEDIUM findings for current sprint"
-      echo "  - /security:checklist to verify fixes"
-      echo "  - /code-review:branch to review changes before merge"
 ---
 
 ## Context

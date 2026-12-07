@@ -8,12 +8,6 @@ allowed-tools:
   - Glob
   - Grep
   - Agent
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo ""
-      echo "Exploration complete."
 ---
 
 # Codebase Exploration

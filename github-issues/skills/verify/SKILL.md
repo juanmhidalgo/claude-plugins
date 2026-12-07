@@ -42,13 +42,6 @@ allowed-tools:
   - Bash(npx vitest *)
   - Bash(npx jest *)
   - Bash(make *)
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Next steps:"
-      echo "  - /github-issues:work <#N> on an actionable issue — it starts from this ledger"
-      echo "  - Post the approved corrections to the issues that need them"
 ---
 
 ## Context

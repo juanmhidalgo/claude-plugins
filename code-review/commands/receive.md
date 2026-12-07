@@ -26,13 +26,6 @@ allowed-tools:
 skills:
   - branch-review
   - receiving-code-review
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Review findings verified. Next steps:"
-      echo "  - To track fixes: /code-review:fixes-plan"
-      echo "  - To implement directly: /code-review:implement-fix"
 ---
 
 <SUBAGENT-STOP>

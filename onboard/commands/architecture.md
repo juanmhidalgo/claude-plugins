@@ -12,13 +12,6 @@ allowed-tools:
   - AskUserQuestion
   - Bash(xdg-open *)
   - Bash(open *)
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo ""
-      echo "Architecture overview complete."
-      echo "  - /onboard:explore <component> to dive into specific areas"
 ---
 
 # Architecture Overview

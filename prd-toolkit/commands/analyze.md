@@ -15,14 +15,6 @@ triggers:
   - "find gaps in PRD"
   - "identify edge cases"
   - "check for ambiguities"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Analysis complete. Next steps:"
-      echo "  - /prd:refine to address identified gaps"
-      echo "  - /discuss:feature to critically discuss findings"
-      echo "  - /feature-dev:explore-plan to proceed with implementation"
 ---
 
 ## Input to Analyze

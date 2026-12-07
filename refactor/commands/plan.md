@@ -9,14 +9,6 @@ allowed-tools:
   - Grep
   - Workflow
   - AskUserQuestion
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo ""
-      echo "Plan created."
-      echo "  - /refactor:extract to start implementing"
-      echo "  - /feature-dev:tdd to implement with test-driven development"
 ---
 
 # Refactoring Plan

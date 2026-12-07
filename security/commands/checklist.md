@@ -18,12 +18,6 @@ allowed-tools:
   - Bash(npm audit *)
   - Bash(pip audit *)
   - Bash(git diff --cached *)
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Checklist verification complete."
-      echo "  - /security:audit for a deeper analysis"
 ---
 
 ## Context

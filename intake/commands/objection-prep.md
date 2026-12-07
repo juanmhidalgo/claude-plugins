@@ -20,14 +20,6 @@ triggers:
   - "objection prep"
   - "what objections might come back"
   - "pushback prep"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Objection prep complete."
-      echo "Recommended next steps:"
-      echo "  - Review with CSM/owner before customer call or reply"
-      echo "  - For new technical findings raised by objections, re-run /intake:feasibility on the relevant capability"
 ---
 
 <SUBAGENT-STOP>

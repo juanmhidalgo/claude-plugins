@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.6] - 2026-12-07
+
+### Removed
+
+- The `Stop` hooks in the frontmatter of `commands/analyze.md`, `commands/refine.md`, `commands/validate.md`. They were declared as `- event: Stop`, a form Claude Code loads without error and never runs, so none of them ever fired; and a `Stop` hook's plain `echo` output is shown to neither Claude nor the user, so in the right form they would still print nothing. No behavior changes. The README no longer says each command suggests the next step through them.
+
 ## [2.1.5] - 2026-10-14
 
 ### Changed

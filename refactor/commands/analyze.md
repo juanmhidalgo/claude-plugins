@@ -8,14 +8,6 @@ allowed-tools:
   - Glob
   - Grep
   - Workflow
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo ""
-      echo "Analysis complete."
-      echo "  - /refactor:plan to create a refactoring plan"
-      echo "  - /refactor:extract to extract code"
 ---
 
 # Refactoring Analysis

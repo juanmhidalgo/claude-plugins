@@ -37,15 +37,6 @@ allowed-tools:
   - Bash(pipenv run *)
   - Bash(poetry run *)
   - mcp__clickup-local__link_pr_to_task
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "If the run stopped at the verification gate: decide on the verdict, or post the ledger's corrections to the issue."
-      echo "If it implemented the plan:"
-      echo "  - Run your test suite to verify no regressions"
-      echo "  - Commit, push, and open a PR (Closes #N only if the whole issue is resolved; Refs #N otherwise)"
-      echo "  - If this work requires changes in another repo, check the handoff prompt above"
 ---
 
 ## Context

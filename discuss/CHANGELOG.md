@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.17.1] - 2026-12-07
+
+### Removed
+
+- The `Stop` hooks in the frontmatter of `skills/adversarial-doc-review/SKILL.md`. They were declared as `- event: Stop`, a form Claude Code loads without error and never runs, so none of them ever fired; and a `Stop` hook's plain `echo` output is shown to neither Claude nor the user, so in the right form they would still print nothing. No behavior changes.
+
 ## [2.17.0] - 2026-12-02
 
 ### Added

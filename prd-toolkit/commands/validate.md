@@ -15,13 +15,6 @@ triggers:
   - "check acceptance criteria"
   - "verify requirements met"
   - "does code match PRD"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Validation complete. Next steps:"
-      echo "  - /code-review:branch to review code quality"
-      echo "  - /commit to commit if ready"
 ---
 
 ## PRD to Validate

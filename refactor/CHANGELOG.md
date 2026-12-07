@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.1] - 2026-12-07
+
+### Removed
+
+- The `Stop` hooks in the frontmatter of `commands/analyze.md`, `commands/extract.md`, `commands/plan.md`. They were declared as `- event: Stop`, a form Claude Code loads without error and never runs, so none of them ever fired; and a `Stop` hook's plain `echo` output is shown to neither Claude nor the user, so in the right form they would still print nothing. No behavior changes.
+
 ## [1.9.0] - 2026-12-03
 
 ### Added

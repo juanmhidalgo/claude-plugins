@@ -22,14 +22,6 @@ triggers:
   - "need new endpoint"
   - "ask backend for changes"
   - "frontend needs API support"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Handoff prompt generated. Next steps:"
-      echo "  - Copy the prompt to the backend team/agent"
-      echo "  - Or let Claude send it to a live backend session directly"
-      echo "  - Or save to a file for async handoff"
 ---
 
 # Frontend to Backend Handoff

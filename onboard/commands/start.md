@@ -8,14 +8,6 @@ allowed-tools:
   - Glob
   - Grep
   - Agent
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo ""
-      echo "Onboarding guide complete."
-      echo "  - /onboard:explore <topic> to dive deeper"
-      echo "  - /onboard:architecture for visual overview"
 ---
 
 # Project Onboarding

@@ -136,14 +136,6 @@ allowed-tools:
   - Bash(jq *)
   - Bash(diff *)
   - Bash(echo *)
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Upgrade risk report complete. Next steps:"
-      echo "  - Close the UNKNOWN items that could still change the verdict (a NO-GO on verified facts needs none)"
-      echo "  - /feature-dev:tdd to add coverage for the untested affected paths"
-      echo "  - /security:audit if the report surfaced CVEs beyond this package"
 ---
 
 # Upgrade Risk Report

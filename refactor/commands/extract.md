@@ -14,15 +14,6 @@ allowed-tools:
   - Bash(gh pr list *)
   - Bash(gh pr diff *)
   - AskUserQuestion
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo ""
-      echo "Extraction complete."
-      echo "  - Run tests to verify"
-      echo "  - /code-review:staged to review your changes"
-      echo "  - /commit when ready"
 ---
 
 # Code Extraction

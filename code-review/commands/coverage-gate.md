@@ -36,13 +36,6 @@ triggers:
   - "coverage before push"
 skills:
   - coverage-gate
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Coverage gate complete."
-      echo "  - /commit to commit changes"
-      echo "  - /code-review:pipeline PR# for full pipeline"
 ---
 
 ## Context

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.6] - 2026-12-07
+
+### Removed
+
+- The `Stop` hooks in the frontmatter of `commands/feasibility.md`, `commands/objection-prep.md`, `commands/respond-draft.md`. They were declared as `- event: Stop`, a form Claude Code loads without error and never runs, so none of them ever fired; and a `Stop` hook's plain `echo` output is shown to neither Claude nor the user, so in the right form they would still print nothing. No behavior changes.
+
 ## [0.9.5] - 2026-10-28
 
 ### Fixed

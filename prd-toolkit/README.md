@@ -93,8 +93,6 @@ The agent will:
 /code-review:branch         → Review code quality
 ```
 
-Each command suggests the next step via Stop hooks, including cross-plugin suggestions.
-
 ## Philosophy
 
 PRDs focus on **observable behavior**, not implementation details:

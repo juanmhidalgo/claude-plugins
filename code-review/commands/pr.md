@@ -38,16 +38,6 @@ triggers:
   - "run code review on PR"
 skills:
   - branch-review
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "PR review — findings are reported in session, nothing is posted to GitHub:"
-      echo "  - /code-review:fixes-plan to create fix tracking"
-      echo "  - Ask to post these to the PR and the posting-a-pr-review skill covers it (Request changes, blocking findings inline) — it never fires on its own"
-      echo "  - /code-review:implement-fix to apply fixes"
-      echo "  - Spot-check 2 cited file:line refs before acting — verifiers can fabricate them"
-      echo "  - Any 'reproduced' / test output / probe result is fabricated: review agents cannot run anything"
 ---
 
 ## Pull Request Code Review

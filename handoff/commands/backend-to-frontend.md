@@ -23,14 +23,6 @@ triggers:
   - "communicate API changes to frontend"
   - "create handoff for frontend team"
   - "API changed, tell frontend"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Handoff prompt generated. Next steps:"
-      echo "  - Copy the prompt to the frontend team/agent"
-      echo "  - Or let Claude send it to a live frontend session directly"
-      echo "  - Or save to a file for async handoff"
 ---
 
 # Backend to Frontend Handoff

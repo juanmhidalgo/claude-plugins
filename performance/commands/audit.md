@@ -28,14 +28,6 @@ allowed-tools:
   - Bash(du *)
   - Bash(wc *)
   - Agent
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Performance audit complete. Next steps:"
-      echo "  - Fix identified bottlenecks (highest impact first)"
-      echo "  - Re-measure after each fix to verify improvement"
-      echo "  - /code-review:branch to review changes"
 ---
 
 ## Context

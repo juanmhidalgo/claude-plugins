@@ -28,13 +28,6 @@ allowed-tools:
   - Bash(git status)
   - AskUserQuestion
   - SendMessage
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Plan presented. Review it before approving implementation."
-      echo "  - If the plan looks good, ask to proceed with implementation"
-      echo "  - If something is off, point out what needs adjustment"
 ---
 
 <SUBAGENT-STOP>

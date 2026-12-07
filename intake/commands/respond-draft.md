@@ -20,14 +20,6 @@ triggers:
   - "csm summary"
   - "engineering read for csm"
   - "draft a reply"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Draft reply complete. NO calendar commitments are in this draft by design."
-      echo "Recommended next steps:"
-      echo "  - CSM/owner adds concrete timelines based on their authority and prioritization conversations"
-      echo "  - /intake:objection-prep to anticipate follow-up questions before sharing"
 ---
 
 <SUBAGENT-STOP>

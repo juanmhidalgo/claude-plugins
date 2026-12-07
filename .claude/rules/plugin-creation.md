@@ -236,14 +236,19 @@ agent: Explore                      # Which subagent type
 model: haiku                        # haiku, sonnet, opus
 effort: low                         # reasoning effort: low, medium, high
 
-# Hooks
+# Hooks: same format as settings.json (event → matcher groups → handlers)
 hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Next: /another-command"
+  Stop:
+    - hooks:
+        - type: command
+          once: true
+          command: "printf '%s\\n' '{\"systemMessage\":\"Next: /another-command\"}'"
 ---
 ```
+
+**Frontmatter hooks use the settings format** shown above. The list form
+(`- event: Stop` / `command:`) loads without an error and never runs (measured
+on 2.1.337 with a probe plugin; `claude plugin validate` does not flag it).
 
 `model:` and `effort:` were parsed but **not applied** in interactive sessions
 until 2.1.259 / 2.1.267. A command or agent pinned to `model: opus` on an older
@@ -286,14 +291,17 @@ a prompt defines for itself.
 
 A `Stop` hook fires when a turn ends, and `once: true` makes that the *first* turn. Use one only for a command that finishes in a single turn. A command that asks the user anything (AskUserQuestion, a confirmation, a round-trip) ends its first turn before its work is done, so the hook prints "done" too early and never fires again. For those, make the command's last step print the next command itself, with the artifact path it already knows. feature-dev removed its Stop hooks in 1.27.0 for this reason.
 
+A Stop hook's plain stdout reaches nobody: Claude does not see it and the user
+is not shown it. Print one JSON object with `systemMessage`, which the user sees
+as "Stop says: …" (measured on 2.1.337):
+
 ```yaml
 hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Done. Next steps:"
-      echo "  - /command:next-step"
-      echo "  - Create a PR with the changes"
+  Stop:
+    - hooks:
+        - type: command
+          once: true
+          command: "printf '%s\\n' '{\"systemMessage\":\"Done. Next: /command:next-step, then open a PR\"}'"
 ```
 
 ### Delegating to Subagents

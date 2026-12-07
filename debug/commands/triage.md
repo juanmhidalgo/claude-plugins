@@ -21,12 +21,6 @@ allowed-tools:
   - Bash(pytest *)
   - Bash(git log *)
   - Bash(git diff *)
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Triage complete."
-      echo "  - /debug:debug to start systematic debugging"
 ---
 
 ## Context

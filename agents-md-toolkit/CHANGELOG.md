@@ -5,6 +5,12 @@ All notable changes to the agents-md-toolkit plugin will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1] - 2026-12-07
+
+### Removed
+
+- The `Stop` hooks in the frontmatter of `commands/analyze-claude-md.md`, `commands/init.md`, `commands/optimize-claude-md.md`. They were declared as `- event: Stop`, a form Claude Code loads without error and never runs, so none of them ever fired; and a `Stop` hook's plain `echo` output is shown to neither Claude nor the user, so in the right form they would still print nothing. No behavior changes.
+
 ## [0.10.0] - 2026-11-01
 
 ### Changed

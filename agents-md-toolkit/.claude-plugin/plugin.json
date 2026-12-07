@@ -1,6 +1,6 @@
 {
   "name": "agents-md-toolkit",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Analyze and optimize CLAUDE.md files using Anthropic's best practices for prompt engineering, XML tags, and memory patterns",
   "author": {
     "name": "juanmhidalgo"

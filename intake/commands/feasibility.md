@@ -30,17 +30,6 @@ triggers:
   - "how hard would it be"
   - "translate this customer request"
   - "csm sent us"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Feasibility report complete. This command does NOT implement."
-      echo "Recommended next steps:"
-      echo "  - Share the capability map with CSM/Sales for prioritization"
-      echo "  - For each chosen capability:"
-      echo "      /discuss:feature <capability>   (optional, to debate scope)"
-      echo "      /feature-dev:spec <capability>  (commit to a specification)"
-      echo "      /feature-dev:tdd <spec-file>    (test-driven implementation)"
 ---
 
 <SUBAGENT-STOP>

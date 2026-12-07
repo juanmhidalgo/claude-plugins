@@ -15,14 +15,6 @@ triggers:
   - "convert issue to PRD"
   - "refine requirements"
   - "make this PRD better"
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Refinement complete. Next steps:"
-      echo "  - /prd:analyze to identify remaining gaps"
-      echo "  - /discuss:feature to critically review the refined PRD"
-      echo "  - /feature-dev:explore-plan to explore and plan implementation"
 ---
 
 ## Input to Refine

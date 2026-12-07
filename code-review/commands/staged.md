@@ -30,15 +30,6 @@ triggers:
   - "code review staged"
 skills:
   - branch-review
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Staged review — before acting on the findings:"
-      echo "  - Spot-check 2 cited file:line refs before acting — reviewers can fabricate them"
-      echo "  - Any 'reproduced' / test output / probe result in the report is fabricated: the reviewer cannot run anything"
-      echo "  - Fix issues, then commit with /commit"
-      echo "  - /code-review:fixes-plan to create fix tracking"
 ---
 
 ## Context

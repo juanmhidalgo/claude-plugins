@@ -42,13 +42,6 @@ skills:
   - receiving-code-review
   - technical-decisions
   - coverage-gate
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Staged review pipeline — once it has finished:"
-      echo "  - /commit to commit the changes"
-      echo "  - git diff to review what was changed"
 ---
 
 ## Context

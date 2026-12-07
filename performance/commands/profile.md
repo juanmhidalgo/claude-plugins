@@ -24,12 +24,6 @@ allowed-tools:
   - Bash(git diff *)
   - Edit
   - Write
-hooks:
-  - event: Stop
-    once: true
-    command: |
-      echo "Profiling complete."
-      echo "  - /performance:audit for broader analysis"
 ---
 
 ## Context
